@@ -14,9 +14,12 @@
 - name: Resolve GGML backend package and device name
   ansible.builtin.set_fact:
     llama_server_backend_package: >-
-      {{ 'libggml0-backend-hip' if llama_server_backend == 'rocm' else 'libggml0-backend-vulkan' }}
+      {{ 'libggml1-backend-hip' if llama_server_backend == 'rocm' else 'libggml1-backend-vulkan' }}
     llama_server_backend_device: >-
       {{ 'ROCm0' if llama_server_backend == 'rocm' else 'Vulkan0' }}
+    llama_server_obsolete_backend_packages:
+      - libggml0-backend-hip
+      - libggml0-backend-vulkan
 
 - name: Install llama.cpp packages
   ansible.builtin.apt:
@@ -31,6 +34,13 @@
     state: present
     update_cache: true
     install_recommends: false
+
+# apt upgrade keeps the old backend installed, but llama.cpp 1.x only loads
+# backends from ggml/backends1, so the libggml0 package is silently unused.
+- name: Remove obsolete libggml0 backend packages
+  ansible.builtin.apt:
+    name: "{{ llama_server_obsolete_backend_packages }}"
+    state: absent
 
 - name: Stat llama-server systemd unit
   ansible.builtin.stat:

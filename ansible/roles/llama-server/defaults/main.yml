@@ -5,8 +5,10 @@
 # Qwen3.8-27B UD quants with MTP speculative decoding.
 # The `repos` role must run first (misc-pkg provides llama.cpp-svelte-ui).
 
-# GPU backend: "rocm" (RX 7900 XT, libggml0-backend-hip) or "vulkan"
-# (libggml0-backend-vulkan). Drives LLAMA_ARG_DEVICE (ROCm0 / Vulkan0).
+# GPU backend: "rocm" (RX 7900 XT, libggml1-backend-hip) or "vulkan"
+# (libggml1-backend-vulkan). Drives LLAMA_ARG_DEVICE (ROCm0 / Vulkan0).
+# llama.cpp >= 1.0 uses the libggml1 ABI; libggml0 backends live in
+# ggml/backends0 and are invisible to the new runtime, so the role removes them.
 llama_server_backend: rocm
 
 # ---------------------------------------------------------------------------
