@@ -26,5 +26,10 @@ all:
         ${registry_vm.name}:
           ansible_host: ${registry_vm.ip}
 
+    infra_devbox:
+      hosts:
+        ${devbox_vm.name}:
+          ansible_host: ${devbox_vm.ip}
+
   vars:
     ansible_user: ${vm_admin_user}

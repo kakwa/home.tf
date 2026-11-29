@@ -229,3 +229,58 @@ resource "proxmox_virtual_environment_vm" "registry" {
     }
   }
 }
+
+# Dev box VM
+resource "proxmox_virtual_environment_vm" "devbox" {
+  name      = var.devbox_vm.name
+  node_name = var.pve_node
+  vm_id     = var.devbox_vm.vm_id
+  pool_id   = var.pve_pool
+  machine   = "q35"
+  tags      = var.vm_tags
+  started   = true
+  on_boot   = true
+
+  cpu {
+    type  = "host"
+    cores = var.devbox_cores
+  }
+
+  memory {
+    dedicated = var.devbox_ram_mb
+  }
+
+  disk {
+    datastore_id = var.vm_datastore
+    interface    = "scsi0"
+    size         = var.devbox_disk_size_gb
+    import_from  = proxmox_virtual_environment_download_file.debian.id
+  }
+
+  network_device {
+    bridge = var.vm_bridge
+  }
+
+  serial_device {
+    device = "socket"
+  }
+
+  initialization {
+    dns {
+      # Point at the DNS VM.
+      servers = var.devbox_vm.dns
+    }
+
+    ip_config {
+      ipv4 {
+        address = "${var.devbox_vm.ip}/${var.vm_subnet_mask}"
+        gateway = var.vm_gateway
+      }
+    }
+
+    user_account {
+      username = var.vm_admin_user
+      keys     = var.vm_authorized_keys
+    }
+  }
+}

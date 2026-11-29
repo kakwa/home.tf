@@ -50,6 +50,7 @@ bind_dns_zone_records:
   - { name: "ldap", type: "A", value: "192.168.1.15" }
   - { name: "ansible-master", type: "A", value: "192.168.1.35" }
   - { name: "registry", type: "A", value: "192.168.1.36" }
+  - { name: "devbox", type: "A", value: "192.168.1.37" }
 
 # Adblock: StevenBlack hosts list (fakenews-gambling) loaded as a Response
 # Policy Zone (RPZ, RFC 8125). Each "0.0.0.0 <domain>" line becomes a

@@ -38,9 +38,9 @@ all:
               user: infra
               quota:
                 max_vms: 5
-                max_ram_gb: 8
-                # dns/ldap/ansible-master: 3 x 30 GB + registry: 200 GB
-                max_disk_gb: 320
+                max_ram_gb: 16
+                # dns/ldap/ansible-master: 3 x 30 GB + registry + devbox: 2 x 200 GB
+                max_disk_gb: 512
           # Publish the static address immediately, before facts are refreshed
           # after a network change.
           avahi_lan_ip: 192.168.1.30

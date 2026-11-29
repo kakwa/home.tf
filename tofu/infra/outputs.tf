@@ -34,6 +34,15 @@ output "registry_vm" {
   }
 }
 
+output "devbox_vm" {
+  description = "Devbox VM identity"
+  value = {
+    name = var.devbox_vm.name
+    id   = var.devbox_vm.vm_id
+    ip   = var.devbox_vm.ip
+  }
+}
+
 output "inventory_file" {
   description = "Path of the generated Ansible inventory"
   value       = "${path.module}/../../ansible/inventory/infra.yml"

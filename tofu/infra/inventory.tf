@@ -8,6 +8,7 @@ resource "local_file" "inventory" {
     ldap_vm           = var.ldap_vm
     ansible_master_vm = var.ansible_master_vm
     registry_vm       = var.registry_vm
+    devbox_vm         = var.devbox_vm
     vm_admin_user     = var.vm_admin_user
   })
   filename        = "${path.module}/../../ansible/inventory/infra.yml"

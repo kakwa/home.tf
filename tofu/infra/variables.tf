@@ -43,7 +43,7 @@ variable "image_datastore" {
   default     = "local"
 }
 
-# VM sizing (infra pool quotas: 5 VMs, 8 GB RAM, 320 GB disk)
+# VM sizing (infra pool quotas: 5 VMs, 16 GB RAM, 512 GB disk)
 variable "vm_datastore" {
   description = "PVE storage for VM disks (LVM thin)"
   type        = string
@@ -58,6 +58,24 @@ variable "vm_disk_size_gb" {
 
 variable "registry_disk_size_gb" {
   description = "Boot disk size in GB for the registry VM (holds the Docker registry data)"
+  type        = number
+  default     = 200
+}
+
+variable "devbox_ram_mb" {
+  description = "VM dedicated RAM in MB for the devbox VM"
+  type        = number
+  default     = 8192
+}
+
+variable "devbox_cores" {
+  description = "VM vCPU cores for the devbox VM"
+  type        = number
+  default     = 12
+}
+
+variable "devbox_disk_size_gb" {
+  description = "Boot disk size in GB for the devbox VM"
   type        = number
   default     = 200
 }
@@ -223,6 +241,22 @@ variable "registry_vm" {
     name  = "registry"
     vm_id = 103
     ip    = "192.168.1.36"
+    dns   = ["192.168.1.25"]
+  }
+}
+
+variable "devbox_vm" {
+  description = "Devbox VM identity (name is also used as the guest hostname)"
+  type = object({
+    name  = string
+    vm_id = number
+    ip    = string
+    dns   = list(string)
+  })
+  default = {
+    name  = "devbox"
+    vm_id = 104
+    ip    = "192.168.1.37"
     dns   = ["192.168.1.25"]
   }
 }
