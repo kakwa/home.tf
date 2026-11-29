@@ -38,7 +38,7 @@ all:
               user: infra
               quota:
                 max_vms: 5
-                max_ram_gb: 16
+                max_ram_gb: 40
                 # dns/ldap/ansible-master: 3 x 30 GB + registry + devbox: 2 x 200 GB
                 max_disk_gb: 512
           # Publish the static address immediately, before facts are refreshed

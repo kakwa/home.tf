@@ -43,7 +43,7 @@ variable "image_datastore" {
   default     = "local"
 }
 
-# VM sizing (infra pool quotas: 5 VMs, 16 GB RAM, 512 GB disk)
+# VM sizing (infra pool quotas: 5 VMs, 40 GB RAM, 512 GB disk)
 variable "vm_datastore" {
   description = "PVE storage for VM disks (LVM thin)"
   type        = string
@@ -65,7 +65,7 @@ variable "registry_disk_size_gb" {
 variable "devbox_ram_mb" {
   description = "VM dedicated RAM in MB for the devbox VM"
   type        = number
-  default     = 8192
+  default     = 32768
 }
 
 variable "devbox_cores" {
