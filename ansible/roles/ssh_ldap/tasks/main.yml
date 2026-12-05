@@ -155,6 +155,31 @@
   notify: restart ssh
   when: ssh_ldap_authorized_keys_command | default(true) | bool
 
+# The pynslcd unit is Type=forking with a lock-file PID that systemd often
+# cannot read at start. If the daemon dies or exits cleanly, the default
+# Restart=on-abnormal leaves the unit deactivated and every pam_ldap
+# account/session lookup fails (ssh sessions abort with exit 254).
+# Restart=always recovers from both clean and abnormal exits.
+- name: Ensure pynslcd drop-in directory exists
+  file:
+    path: /etc/systemd/system/pynslcd.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Ensure pynslcd auto-restarts (systemd drop-in)
+  copy:
+    content: |
+      [Service]
+      Restart=always
+      RestartSec=5
+    dest: /etc/systemd/system/pynslcd.service.d/override.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: restart pynslcd
+
 - name: Ensure pynslcd is started and enabled
   service:
     name: pynslcd

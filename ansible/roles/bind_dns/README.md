@@ -62,7 +62,8 @@ and the `dns`/`ns1` records point at that VIP.
   – access lists (default: loopback + RFC 1918 private ranges; transfer is
   `192.168.1.0/24`)
 - `bind_dns_zone_records` – static records written to the zone master on first
-  deploy (`ns1`, `dns`, `ldap`, `ansible-master`, `registry`)
+  deploy (`dns1`, `dns2`, `ns1`, `dns`, `ldap1`, `ldap2`, `ldap`,
+  `ansible-master`, `registry`, `devbox`)
 - `bind_dns_adblock_url` – StevenBlack hosts list to use
 - `bind_dns_rpz_zone` / `bind_dns_adblock_zone_file` – RPZ zone name and file
 

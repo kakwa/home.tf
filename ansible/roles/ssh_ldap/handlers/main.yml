@@ -1,8 +1,9 @@
 ---
 - name: restart pynslcd
-  service:
+  systemd:
     name: pynslcd
     state: restarted
+    daemon_reload: true
 
 # Note: this used to be a `block`, which Ansible cannot notify by name
 # (only tasks are notifiable). It stayed latent until a config deploy
