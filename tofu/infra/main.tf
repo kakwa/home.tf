@@ -8,11 +8,13 @@ resource "proxmox_virtual_environment_download_file" "debian" {
   url          = var.debian_image_url
 }
 
-# DNS VM
+# DNS VMs (dns1, dns2). var.dns_vip is reserved for a keepalived VIP
+# floating between them; the VMs themselves use their own static IPs.
 resource "proxmox_virtual_environment_vm" "dns" {
-  name      = var.dns_vm.name
+  for_each  = { for v in var.dns_vms : v.name => v }
+  name      = each.value.name
   node_name = var.pve_node
-  vm_id     = var.dns_vm.vm_id
+  vm_id     = each.value.vm_id
   pool_id   = var.pve_pool
   machine   = "q35"
   tags      = var.vm_tags
@@ -53,7 +55,7 @@ resource "proxmox_virtual_environment_vm" "dns" {
 
     ip_config {
       ipv4 {
-        address = "${var.dns_vm.ip}/${var.vm_subnet_mask}"
+        address = "${each.value.ip}/${var.vm_subnet_mask}"
         gateway = var.vm_gateway
       }
     }
@@ -65,11 +67,12 @@ resource "proxmox_virtual_environment_vm" "dns" {
   }
 }
 
-# LDAP VM
+# LDAP VMs (ldap1, ldap2)
 resource "proxmox_virtual_environment_vm" "ldap" {
-  name      = var.ldap_vm.name
+  for_each  = { for v in var.ldap_vms : v.name => v }
+  name      = each.value.name
   node_name = var.pve_node
-  vm_id     = var.ldap_vm.vm_id
+  vm_id     = each.value.vm_id
   pool_id   = var.pve_pool
   machine   = "q35"
   tags      = var.vm_tags
@@ -102,13 +105,13 @@ resource "proxmox_virtual_environment_vm" "ldap" {
 
   initialization {
     dns {
-      # Point at the DNS VM.
-      servers = var.ldap_vm.dns
+      # Point at the DNS VIP.
+      servers = each.value.dns
     }
 
     ip_config {
       ipv4 {
-        address = "${var.ldap_vm.ip}/${var.vm_subnet_mask}"
+        address = "${each.value.ip}/${var.vm_subnet_mask}"
         gateway = var.vm_gateway
       }
     }

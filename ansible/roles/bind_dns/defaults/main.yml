@@ -44,10 +44,16 @@ bind_dns_zone_ttl: 3600
 
 # Static records in the zone master. The zone file is deployed only if missing,
 # so RFC 2136 dynamic updates (e.g. terraform) persist across runs.
+# "dns" and "ns1" point at the reserved DNS VIP (192.168.1.25, keepalived
+# between dns1/dns2); "ldap" is a service alias for ldap1.
 bind_dns_zone_records:
-  - { name: "ns1", type: "A", value: "192.168.1.25" }
   - { name: "dns", type: "A", value: "192.168.1.25" }
+  - { name: "dns1", type: "A", value: "192.168.1.24" }
+  - { name: "dns2", type: "A", value: "192.168.1.26" }
+  - { name: "ns1", type: "A", value: "192.168.1.25" }
   - { name: "ldap", type: "A", value: "192.168.1.15" }
+  - { name: "ldap1", type: "A", value: "192.168.1.15" }
+  - { name: "ldap2", type: "A", value: "192.168.1.16" }
   - { name: "ansible-master", type: "A", value: "192.168.1.35" }
   - { name: "registry", type: "A", value: "192.168.1.36" }
   - { name: "devbox", type: "A", value: "192.168.1.37" }

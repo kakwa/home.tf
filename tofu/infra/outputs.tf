@@ -1,18 +1,25 @@
-output "dns_vm" {
-  description = "DNS VM identity"
+output "dns_vms" {
+  description = "DNS VM identities"
   value = {
-    name = var.dns_vm.name
-    id   = var.dns_vm.vm_id
-    ip   = var.dns_vm.ip
+    for v in var.dns_vms : v.name => {
+      id = v.vm_id
+      ip = v.ip
+    }
   }
 }
 
-output "ldap_vm" {
-  description = "LDAP VM identity"
+output "dns_vip" {
+  description = "Virtual IP reserved for the DNS nodes (keepalived)"
+  value       = var.dns_vip
+}
+
+output "ldap_vms" {
+  description = "LDAP VM identities"
   value = {
-    name = var.ldap_vm.name
-    id   = var.ldap_vm.vm_id
-    ip   = var.ldap_vm.ip
+    for v in var.ldap_vms : v.name => {
+      id = v.vm_id
+      ip = v.ip
+    }
   }
 }
 

@@ -1,5 +1,6 @@
 # DNS records for the infra VMs under var.dns_zone (e.g. dns.int.kakwalab.ovh),
-# pushed to BIND on the DNS VM via RFC 2136 dynamic updates with TSIG.
+# pushed to BIND on the primary DNS VM via RFC 2136 dynamic updates with TSIG.
+# The secondary DNS node receives the zone via zone transfer (xfr).
 #
 # Skipped entirely when dns_update_server is empty (no TSIG key configured):
 # the for_each map is empty, so no DNS resources are created or touched.
@@ -19,15 +20,22 @@ provider "dns" {
 }
 
 locals {
-  # A records for the infra VMs. Empty when DNS updates are not configured.
-  dns_records = var.dns_update_server != "" ? {
-    "dns"            = var.dns_vm.ip
-    "ldap"           = var.ldap_vm.ip
-    "ansible-master" = var.ansible_master_vm.ip
-    "registry"       = var.registry_vm.ip
-    "devbox"         = var.devbox_vm.ip
-    "ns1"            = var.dns_vm.ip
-  } : {}
+  # A records for the infra VMs. The node records (dns1, dns2, ldap1, ldap2)
+  # are derived from the VM lists; "dns" and "ns1" point at the reserved DNS
+  # VIP (var.dns_vip), and "ldap" is kept as a service alias for ldap1.
+  # Empty when DNS updates are not configured.
+  dns_records = var.dns_update_server != "" ? merge(
+    { for v in var.dns_vms : v.name => v.ip },
+    { for v in var.ldap_vms : v.name => v.ip },
+    {
+      "dns"            = var.dns_vip
+      "ns1"            = var.dns_vip
+      "ldap"           = var.ldap_vms[0].ip
+      "ansible-master" = var.ansible_master_vm.ip
+      "registry"       = var.registry_vm.ip
+      "devbox"         = var.devbox_vm.ip
+    }
+  ) : {}
 }
 
 resource "dns_a_record_set" "infra" {

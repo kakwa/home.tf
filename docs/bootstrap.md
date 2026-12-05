@@ -76,7 +76,9 @@ ansible-playbook --limit registry infra.yml
 ```
 
 If `dns_update_server` is left empty, no DNS records are managed at all; the
-plain `tofu apply` at the end is what creates them.
+plain `tofu apply` at the end is what creates them. Records are pushed to the
+single primary DNS node only (the provider takes one update server); the
+secondary DNS node picks the zone up via BIND zone transfer (xfr).
 
 ## AI server
 

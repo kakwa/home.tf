@@ -8,13 +8,11 @@ all:
     # a host name (Ansible warns on group/host name collisions).
     infra_dns:
       hosts:
-        ${dns_vm.name}:
-          ansible_host: ${dns_vm.ip}
+${dns_hosts}
 
     infra_ldap:
       hosts:
-        ${ldap_vm.name}:
-          ansible_host: ${ldap_vm.ip}
+${ldap_hosts}
 
     infra_ansible_master:
       hosts:

@@ -31,3 +31,16 @@ provider "proxmox" {
   api_token = join("", ["infra@pve!token=", trimspace(file(var.pve_infra_token_file))])
   insecure  = true
 }
+
+# The single dns/ldap VMs became for_each resources over the dns_vms/ldap_vms
+# lists. Keep the existing instances (vmid 100, 101) in state — updated in
+# place (rename + IP change), not destroyed and recreated.
+moved {
+  from = proxmox_virtual_environment_vm.dns
+  to   = proxmox_virtual_environment_vm.dns["dns1"]
+}
+
+moved {
+  from = proxmox_virtual_environment_vm.ldap
+  to   = proxmox_virtual_environment_vm.ldap["ldap1"]
+}

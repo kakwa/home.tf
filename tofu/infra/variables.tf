@@ -43,7 +43,7 @@ variable "image_datastore" {
   default     = "local"
 }
 
-# VM sizing (infra pool quotas: 5 VMs, 40 GB RAM, 512 GB disk)
+# VM sizing (infra pool quotas: 7 VMs, 40 GB RAM, 640 GB disk)
 variable "vm_datastore" {
   description = "PVE storage for VM disks (LVM thin)"
   type        = string
@@ -132,50 +132,76 @@ variable "vm_authorized_keys" {
   ]
 }
 
-# DNS VM
-variable "dns_vm" {
-  description = "DNS VM identity (name is also used as the guest hostname)"
-  type = object({
+# DNS VMs (names are also used as the guest hostnames)
+variable "dns_vms" {
+  description = "DNS VM identities (name is also used as the guest hostname)"
+  type = list(object({
     name  = string
     vm_id = number
     ip    = string
-  })
-  default = {
-    name  = "dns"
-    vm_id = 100
-    ip    = "192.168.1.25"
-  }
+  }))
+  default = [
+    {
+      name  = "dns1"
+      vm_id = 100
+      ip    = "192.168.1.24"
+    },
+    {
+      name  = "dns2"
+      vm_id = 105
+      ip    = "192.168.1.26"
+    },
+  ]
+}
+
+variable "dns_vip" {
+  description = "Virtual IP reserved for the DNS nodes (keepalived); clients keep resolving dns.<zone> to it"
+  type        = string
+  default     = "192.168.1.25"
 }
 
 variable "dns_upstream_servers" {
-  description = "Upstream DNS servers used by the DNS VM itself"
+  description = "Upstream DNS servers used by the DNS VMs themselves"
   type        = list(string)
   default     = ["192.168.1.254"]
 }
 
-# LDAP VM
-variable "ldap_vm" {
-  description = "LDAP VM identity (name is also used as the guest hostname)"
-  type = object({
+# LDAP VMs (names are also used as the guest hostnames)
+variable "ldap_vms" {
+  description = "LDAP VM identities (name is also used as the guest hostname)"
+  type = list(object({
     name  = string
     vm_id = number
     ip    = string
     dns   = list(string)
-  })
-  default = {
-    name  = "ldap"
-    vm_id = 101
-    ip    = "192.168.1.15"
-    dns   = ["192.168.1.25"]
-  }
+  }))
+  default = [
+    {
+      name  = "ldap1"
+      vm_id = 101
+      ip    = "192.168.1.15"
+      # Point at the DNS VIP.
+      dns = ["192.168.1.25"]
+    },
+    {
+      name  = "ldap2"
+      vm_id = 106
+      ip    = "192.168.1.16"
+      # Point at the DNS VIP.
+      dns = ["192.168.1.25"]
+    },
+  ]
 }
 
-# RFC 2136 DNS updates to the DNS VM's BIND (TSIG). The zone records are
-# pushed only when dns_update_server (and the TSIG key) are configured;
-# otherwise DNS record configuration is skipped entirely.
-# See dns.auto.tfvars.json (gitignored) for the local values.
+# RFC 2136 DNS updates to the DNS VMs' BIND (TSIG). The zone records are
+# pushed to the single server dns_update_server only when it (and the TSIG
+# key) is configured; otherwise DNS record configuration is skipped entirely.
+# The hashicorp/dns provider accepts at most one update server, so the
+# secondary node gets the zone via BIND zone transfer (xfr). Once the
+# keepalived VIP is in service, point this at var.dns_vip instead.
+# See dns.auto.tfvars.json (gitignored) for the local value.
 variable "dns_update_server" {
-  description = "DNS server for RFC 2136 updates (the DNS VM)"
+  description = "DNS server for RFC 2136 updates (the primary DNS VM; switch to the DNS VIP once keepalived is up)"
   type        = string
   default     = ""
 }

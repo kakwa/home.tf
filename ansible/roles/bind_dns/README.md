@@ -3,7 +3,9 @@
 Debian port of the `openbsd-dns` role (knot + unbound) from
 `ansible/ansible-openbsd`: a single BIND (`named`) instance on port 53 is both
 the authoritative server for `int.kakwalab.ovh` and the recursive resolver for
-the LAN.
+the LAN. Two nodes run it (dns1 `192.168.1.24`, dns2 `192.168.1.26`);
+`192.168.1.25` is reserved for a keepalived VIP that will float between them,
+and the `dns`/`ns1` records point at that VIP.
 
 - Authoritative master zone with **TSIG (RFC 2136) dynamic updates** — the same
   key the Terraform `hashicorp/dns` provider uses (`sec1_key`, hmac-sha512).
@@ -11,7 +13,7 @@ the LAN.
 
   ```json
   {
-    "dns_update_server": "192.168.1.25",
+    "dns_update_server": "192.168.1.24",
     "dns_update_port": 53,
     "dns_tsig_key_name": "sec1_key",
     "dns_tsig_key_secret": "<contents of ansible/dns_tsig_secret.txt>"
@@ -19,7 +21,11 @@ the LAN.
   ```
 
   When `dns_update_server` is empty, `tofu/infra/dns.tf` skips DNS record
-  configuration entirely.
+  configuration entirely. The provider takes a single update server, so updates
+  go to dns1 only; dns2's zone is deployed from the same static records (see
+  `bind_dns_zone_records`), so both nodes serve identical data. Once the
+  keepalived VIP is in service, point `dns_update_server` at `192.168.1.25`
+  instead.
 - Recursive resolver for the private ranges (loopback, `10.0.0.0/8`,
   `172.16.0.0/12`, `192.168.0.0/16`), forwarding to the upstream server, with
   DNSSEC validation.

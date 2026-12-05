@@ -1,9 +1,19 @@
 ---
 # Static /etc/hosts entries: list of { ip: "...", name: "..." }
+# "dns"/"dnscherry" resolve to the reserved DNS VIP (192.168.1.25, keepalived
+# between dns1/dns2); "ldap" is a service alias for ldap1.
 hosts_entries:
   - ip: 192.168.1.15
+    name: ldap1.int.kakwalab.ovh
+  - ip: 192.168.1.15
     name: ldap.int.kakwalab.ovh
+  - ip: 192.168.1.16
+    name: ldap2.int.kakwalab.ovh
+  - ip: 192.168.1.24
+    name: dns1.int.kakwalab.ovh
   - ip: 192.168.1.25
     name: dns.int.kakwalab.ovh
   - ip: 192.168.1.25
     name: dnscherry.int.kakwalab.ovh
+  - ip: 192.168.1.26
+    name: dns2.int.kakwalab.ovh
