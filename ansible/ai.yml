@@ -46,7 +46,7 @@
         # spare VRAM after a verified boot, raise it (10-12) on OOM.
         llama_server_n_gpu_layers: 99
         llama_server_n_cpu_moe: 8
-        llama_server_ctx_size: 131072
+        llama_server_ctx_size: 98304
         # Quantized KV cache (q4_0) with flash attention (-fa) enabled.
         # NOTE: q8_0 KV is UNUSABLE on this stack (llama.cpp b12977 + ROCm +
         # qwen4exp): at ctx 98304 it fails service start outright (A/B test
@@ -65,6 +65,6 @@
         # 4 trace / 5 debug). The diagnostic level-5 flooding used during
         # the garbage-output investigation is turned off; the cause was
         # q8_0 KV (see above).
-        llama_server_log_verbosity: ""
+        llama_server_log_verbosity: "4"
     - role: wake-on-line_llama
       tags: ["ai", "power", "wol"]
