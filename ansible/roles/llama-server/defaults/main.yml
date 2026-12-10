@@ -172,8 +172,10 @@ llama_server_threads: 4
 # single-token "/////" reasoning degeneration observed with qwen4-35b when
 # sampling at temp=1.0 with no repeat penalty or DRY enabled.
 #
-# Set llama_server_dry_multiplier to 0.0 to disable DRY.
-llama_server_dry_multiplier: 0.8
+# Set llama_server_dry_multiplier to 0.0 to disable DRY. Keep it moderate:
+# aggressive DRY settings can make the model avoid legitimate repeated text
+# (and, indirectly, produce spelling mistakes).
+llama_server_dry_multiplier: 0.5
 llama_server_dry_base: 1.75
 llama_server_dry_allowed_length: 2
 llama_server_dry_penalty_last_n: 64
@@ -181,8 +183,9 @@ llama_server_dry_penalty_last_n: 64
 # Mild token-level repeat penalty as a fallback to DRY. This option has an
 # LLAMA_ARG_* environment equivalent, so it is written to the env file rather
 # than passed on ExecStart. Set to 1.0 to disable. The lookback window is
-# llama-server's default of 64 tokens.
-llama_server_repeat_penalty: 1.05
+# llama-server's default of 64 tokens. Stay close to 1.0; higher values
+# penalize tokens needed to spell ordinary words and show up as small typos.
+llama_server_repeat_penalty: 1.02
 
 # Extra CLI arguments appended to llama-server's ExecStart. Some sampler
 # controls (notably DRY) have no LLAMA_ARG_* environment-variable equivalent,
