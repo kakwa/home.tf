@@ -81,7 +81,7 @@ server {
                 local ok, terr = ngx.timer.at(0, function()
                     local sock = ngx.socket.tcp()
                     sock:settimeouts(1000, 1000, 1000)
-                    local connected, cerr = sock:connect("unix:", socket_path)
+                    local connected, cerr = sock:connect("unix:" .. socket_path)
                     if not connected then
                         ngx.log(ngx.ERR,
                                 "llama-guard: could not connect to daemon: ", cerr)

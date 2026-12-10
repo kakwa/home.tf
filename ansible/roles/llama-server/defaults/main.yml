@@ -162,6 +162,42 @@ llama_server_ubatch_size: 512
 # Host CPU is a 4-core i5-2500 (no HT); matching thread count avoids
 # oversubscription of the CPU-resident MoE expert matvecs.
 llama_server_threads: 4
+
+# ---------------------------------------------------------------------------
+# Sampler / repetition controls
+# ---------------------------------------------------------------------------
+#
+# DRY (Don't Repeat Yourself) breaks repeated token sequences without
+# penalizing every repeated token. It is the primary defence against the
+# single-token "/////" reasoning degeneration observed with qwen4-35b when
+# sampling at temp=1.0 with no repeat penalty or DRY enabled.
+#
+# Set llama_server_dry_multiplier to 0.0 to disable DRY.
+llama_server_dry_multiplier: 0.8
+llama_server_dry_base: 1.75
+llama_server_dry_allowed_length: 2
+llama_server_dry_penalty_last_n: 64
+
+# Mild token-level repeat penalty as a fallback to DRY. This option has an
+# LLAMA_ARG_* environment equivalent, so it is written to the env file rather
+# than passed on ExecStart. Set to 1.0 to disable. The lookback window is
+# llama-server's default of 64 tokens.
+llama_server_repeat_penalty: 1.05
+
+# Extra CLI arguments appended to llama-server's ExecStart. Some sampler
+# controls (notably DRY) have no LLAMA_ARG_* environment-variable equivalent,
+# so they must be passed on the command line. Keep each list item shell/
+# systemd-safe (no embedded whitespace).
+llama_server_extra_args:
+  - "--dry-multiplier"
+  - "{{ llama_server_dry_multiplier }}"
+  - "--dry-base"
+  - "{{ llama_server_dry_base }}"
+  - "--dry-allowed-length"
+  - "{{ llama_server_dry_allowed_length }}"
+  - "--dry-penalty-last-n"
+  - "{{ llama_server_dry_penalty_last_n }}"
+
 # Force tensor placement, e.g. "per_layer_token_embd=CPU" keeps the large
 # n-gram/engram embedding table (shard 2) in system RAM via mmap.
 llama_server_override_tensor: ""
@@ -202,6 +238,7 @@ llama_server_reasoning_budget_message: >-
 
 # Unit ships with the llama.cpp-services package; the drop-in below adds the
 # device groups so the unprivileged user can open /dev/dri and /dev/kfd.
+llama_server_binary: /usr/bin/llama-server
 llama_server_service_user: _llama-server
 llama_server_service_groups:
   - render
@@ -245,8 +282,9 @@ llama_server_nginx_ssl_key: /etc/nginx/ssl/ai.local.key
 llama_server_sse_guard_enable: true
 
 # Number of consecutive '/' characters in the generated output that triggers
-# a restart request.
-llama_server_sse_guard_slash_run: 10
+# a restart request. Kept high enough to avoid false positives from legitimate
+# slash runs (paths, markdown rules) while still catching degenerate output.
+llama_server_sse_guard_slash_run: 20
 
 # Unix socket the nginx lua code posts restart requests to. Must live in a
 # directory the daemon can create/chmod (systemd RuntimeDirectory).

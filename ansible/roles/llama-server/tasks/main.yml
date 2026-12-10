@@ -151,6 +151,22 @@
     - Reload systemd
     - Restart llama-server
 
+# Sampler options such as DRY have no LLAMA_ARG_* env equivalent, so they
+# must be appended to ExecStart. Reset ExecStart first to replace the
+# package unit's command rather than adding a second one.
+- name: Deploy llama-server systemd drop-in for sampler arguments
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/llama-server.service.d/sampler.conf
+    mode: "0644"
+    content: |
+      # Managed by Ansible (roles/llama-server)
+      [Service]
+      ExecStart=
+      ExecStart={{ llama_server_binary }} {{ llama_server_extra_args | join(' ') }}
+  notify:
+    - Reload systemd
+    - Restart llama-server
+
 - name: Flush handlers before starting llama-server
   ansible.builtin.meta: flush_handlers
 
