@@ -33,5 +33,38 @@
       tags: ["ai", "llama"]
       vars:
         llama_server_nginx_bearer_key: "{{ lookup('ansible.builtin.file', playbook_dir + '/.llama-bearer-key') | trim }}"
+        # Qwen4-35B-A3B (35B total / ~3B active MoE), 4-bit (IQ4_XS) UD quant.
+        # The full model (32 GB incl. the 11.5 GB engram table) cannot fit in
+        # 20 GiB VRAM: keep all attention/shared weights + MTP on the GPU and
+        # push the routed experts of the first N layers to system RAM.
+        llama_server_preset: qwen4-35b-a3b
+        llama_server_quant: IQ4_XS
+        # ~905 MB of IQ4_XS experts per layer; with ~0.8 GB KV (q4_0 @ 128k)
+        # + ~1.3 GB compute buffers + ~2.4 GB non-expert weights, ~15 GB of
+        # VRAM is left for GPU-resident experts => ~31/40 layers on GPU.
+        # N=8 keeps ~1.5-2 GB headroom; lower it (6) only if rocm-smi shows
+        # spare VRAM after a verified boot, raise it (10-12) on OOM.
+        llama_server_n_gpu_layers: 99
+        llama_server_n_cpu_moe: 8
+        llama_server_ctx_size: 131072
+        # Quantized KV cache (q4_0) with flash attention (-fa) enabled.
+        # NOTE: q8_0 KV is UNUSABLE on this stack (llama.cpp b12977 + ROCm +
+        # qwen4exp): at ctx 98304 it fails service start outright (A/B test
+        # T1, 2026-12-10), at ctx 131072 it produces NaN logits / garbage
+        # decode. Keep q4_0 — verified healthy at 131072 (test T4: 46.7 tok/s,
+        # zero NaN lines in the journal).
+        llama_server_kv_type: q4_0
+        # Vision projector stays in system RAM: frees ~0.9 GB VRAM for
+        # weights/KV. Image encoding is rare and CPU-only is acceptable.
+        llama_server_mmproj_offload: false
+        # The 11.5 GB per-layer engram embedding table (shard 2, IQ3_XXS)
+        # must stay in RAM via mmap — it cannot fit (or be re-quantized)
+        # further; forcing CPU placement prevents a VRAM OOM at ngl=99.
+        llama_server_override_tensor: "per_layer_token_embd=CPU"
+        # Production logging (0 generic / 1 error / 2 warning / 3 info /
+        # 4 trace / 5 debug). The diagnostic level-5 flooding used during
+        # the garbage-output investigation is turned off; the cause was
+        # q8_0 KV (see above).
+        llama_server_log_verbosity: ""
     - role: wake-on-line_llama
       tags: ["ai", "power", "wol"]

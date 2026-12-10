@@ -16,39 +16,52 @@
 # no real hash is available the derived value is '' and the corruption /
 # mismatch checks become safe no-ops.
 
-- name: Stat model file {{ item.name }}
+- name: Resolve model file path for {{ item.name | default(item.file) }}
+  ansible.builtin.set_fact:
+    ls_model_name: "{{ item.name | default(item.file) }}"
+    ls_model_path: "{{ llama_server_model_dir }}/{{ item.name | default(item.file) }}"
+
+- name: Ensure parent directory exists for {{ ls_model_name }}
+  ansible.builtin.file:
+    path: "{{ ls_model_path | dirname }}"
+    state: directory
+    owner: "{{ llama_server_service_user }}"
+    group: "{{ llama_server_service_user }}"
+    mode: "0755"
+
+- name: Stat model file {{ ls_model_name }}
   ansible.builtin.stat:
-    path: "{{ llama_server_model_dir }}/{{ item.name }}"
+    path: "{{ ls_model_path }}"
   register: ls_model_stat
 
-- name: Hash existing model file {{ item.name }}
+- name: Hash existing model file {{ ls_model_name }}
   ansible.builtin.command:
-    cmd: sha256sum "{{ llama_server_model_dir }}/{{ item.name }}"
+    cmd: sha256sum "{{ ls_model_path }}"
   register: ls_model_sha
   changed_when: false
   when: ls_model_stat.stat.exists
 
-- name: Record actual SHA-256 of {{ item.name }} (empty when not computed)
+- name: Record actual SHA-256 of {{ ls_model_name }} (empty when not computed)
   ansible.builtin.set_fact:
     ls_model_actual_sha: >-
       {{ (ls_model_sha.stdout | default('') | split | list)[:1] | join | lower }}
 
-- name: Remove corrupt model file {{ item.name }}
+- name: Remove corrupt model file {{ ls_model_name }}
   ansible.builtin.file:
-    path: "{{ llama_server_model_dir }}/{{ item.name }}"
+    path: "{{ ls_model_path }}"
     state: absent
   when:
     - ls_model_stat.stat.exists
     - ls_model_actual_sha != ''
     - ls_model_actual_sha != item.sha256
 
-- name: Determine whether {{ item.name }} needs downloading
+- name: Determine whether {{ ls_model_name }} needs downloading
   ansible.builtin.set_fact:
     ls_model_need_download: >-
       {{ not (ls_model_stat.stat.exists
               and (ansible_check_mode or ls_model_actual_sha == item.sha256)) }}
 
-- name: Download model file {{ item.name }} (resumable)
+- name: Download model file {{ ls_model_name }} (resumable)
   ansible.builtin.command:
     cmd: >-
       {% if llama_server_hf_token | default('') | length > 0 %}
@@ -57,29 +70,29 @@
       {% else %}
       curl -fL --retry 5 --retry-delay 3 --retry-all-errors -sS
       {% endif %}
-      -C - -o "{{ llama_server_model_dir }}/{{ item.name }}.part"
-      "{{ llama_server_hf_endpoint }}/{{ llama_server_hf_repo }}/resolve/{{ llama_server_hf_revision }}/{{ item.name }}"
+      -C - -o "{{ ls_model_path }}.part"
+      "{{ llama_server_hf_endpoint }}/{{ llama_server_hf_repo }}/resolve/{{ llama_server_hf_revision }}/{{ ls_model_name }}"
   register: ls_model_download
   changed_when: true
   when: ls_model_need_download
 
-- name: Verify SHA-256 of downloaded {{ item.name }}.part
+- name: Verify SHA-256 of downloaded {{ ls_model_name }}.part
   ansible.builtin.command:
-    cmd: sha256sum "{{ llama_server_model_dir }}/{{ item.name }}.part"
+    cmd: sha256sum "{{ ls_model_path }}.part"
   register: ls_part_sha
   changed_when: false
   when: ls_model_download is changed
 
-- name: Record SHA-256 of downloaded {{ item.name }}.part (empty when not computed)
+- name: Record SHA-256 of downloaded {{ ls_model_name }}.part (empty when not computed)
   ansible.builtin.set_fact:
     ls_part_actual_sha: >-
       {{ (ls_part_sha.stdout | default('') | split | list)[:1] | join | lower }}
   when: ls_model_download is changed
 
-- name: Fail on SHA-256 mismatch for {{ item.name }}
+- name: Fail on SHA-256 mismatch for {{ ls_model_name }}
   ansible.builtin.fail:
     msg: >-
-      {{ item.name }}: expected SHA-256 {{ item.sha256 }},
+      {{ ls_model_name }}: expected SHA-256 {{ item.sha256 }},
       got {{ ls_part_actual_sha if ls_part_actual_sha is defined and ls_part_actual_sha else '<no file>' }}
   when:
     - ls_model_download is changed
@@ -87,18 +100,18 @@
     - ls_part_actual_sha != ''
     - ls_part_actual_sha != item.sha256
 
-- name: Move {{ item.name }}.part into place
+- name: Move {{ ls_model_name }}.part into place
   ansible.builtin.command:
     cmd: >-
-      mv -f "{{ llama_server_model_dir }}/{{ item.name }}.part"
-      "{{ llama_server_model_dir }}/{{ item.name }}"
+      mv -f "{{ ls_model_path }}.part"
+      "{{ ls_model_path }}"
   register: ls_model_move
   changed_when: true
   when: ls_model_download is changed
 
-- name: Set ownership and mode on {{ item.name }}
+- name: Set ownership and mode on {{ ls_model_name }}
   ansible.builtin.file:
-    path: "{{ llama_server_model_dir }}/{{ item.name }}"
+    path: "{{ ls_model_path }}"
     owner: "{{ llama_server_service_user }}"
     group: "{{ llama_server_service_user }}"
     mode: "0644"

@@ -81,24 +81,23 @@
     group: "{{ llama_server_service_user }}"
     mode: "0755"
 
+- name: Resolve selected quant entry
+  ansible.builtin.set_fact:
+    llama_server_quant_entry: "{{ llama_server_quants[llama_server_quant] }}"
+
 - name: Build list of model files to ensure
   ansible.builtin.set_fact:
     llama_server_model_files: >-
       {{
-        [{ 'name': llama_server_quants[llama_server_quant].file,
-           'sha256': llama_server_quants[llama_server_quant].sha256,
-           'bytes': llama_server_quants[llama_server_quant].bytes }]
-        + ([{ 'name': llama_server_mmproj.file,
-              'sha256': llama_server_mmproj.sha256,
-              'bytes': llama_server_mmproj.bytes }]
-           if llama_server_vision | bool else [])
+        (llama_server_quant_entry.files | default([llama_server_quant_entry]))
+        + ([llama_server_mmproj] if llama_server_vision | bool else [])
       }}
 
 - name: Ensure model files are present and SHA-256 verified
   ansible.builtin.include_tasks: ensure_model_file.yml
   loop: "{{ llama_server_model_files }}"
   loop_control:
-    label: "{{ item.name }}"
+    label: "{{ item.name | default(item.file) }}"
 
 # ---------------------------------------------------------------------------
 # llama-server service configuration

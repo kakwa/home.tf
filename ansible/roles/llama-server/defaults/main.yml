@@ -12,51 +12,135 @@
 llama_server_backend: rocm
 
 # ---------------------------------------------------------------------------
-# Model (Hugging Face: unsloth/Qwen3.8-27B-GGUF)
+# Model selection
 # ---------------------------------------------------------------------------
+#
+# Select a preset (see llama_server_presets below) or override the individual
+# llama_server_hf_repo / llama_server_quants / llama_server_mmproj vars.
+# The "qwen4-35b-a3b" preset targets the 35B-total / 3B-active MoE; on a
+# 20 GiB GPU it needs a small quant (IQ4_XS/Q4_K_M) and partial GPU offload,
+# or a Q2_K/Q3_K quant to leave room for KV cache. "FP4" maps to the IQ4_XS
+# (4-bit) UD quant in llama.cpp/GGUF terms.
+llama_server_preset: qwen3.8-27b
 
-# quant key into llama_server_quants
+# quant key into the active llama_server_quants
 llama_server_quant: Q4_K_S
 
-# Pinned to the revision the checksums below were verified against.
-llama_server_hf_repo: "unsloth/Qwen3.8-27B-GGUF"
-llama_server_hf_revision: "4ca720788d1e01f1bff70c033e0d0028fd02e502"
 llama_server_hf_endpoint: "https://huggingface.co"
 # llama_server_hf_token: ""  # set for gated repos only
 
 llama_server_model_dir: /var/lib/llama-server/models
 
-# Label used in the /etc/default/llama-server header comment only.
-llama_server_profile_label: "Qwen3.8-27B UD"
+# Presets. Each quant may be:
+#   - a single file: { file, bytes, sha256 }
+#   - a split GGUF:   { files: [ {file, bytes, sha256}, ... ] }
+# For split GGUFs the first file is passed to llama-server (llama.cpp loads
+# the remaining shards automatically by name).
+llama_server_presets:
+  qwen3.8-27b:
+    hf_repo: "unsloth/Qwen3.8-27B-GGUF"
+    hf_revision: "4ca720788d1e01f1bff70c033e0d0028fd02e502"
+    profile_label: "Qwen3.8-27B UD"
+    alias: qwen3.8-27b
+    mmproj:
+      file: mmproj-BF16.gguf
+      bytes: 931146432
+      sha256: "83ee4f4f205fa514161778c41df1ea14144faa0f713510893b63c2395f5c2d53"
+    quants:
+      Q3_K_XL:
+        file: Qwen3.8-27B-UD-Q3_K_XL.gguf
+        bytes: 13146393504
+        sha256: "8c2a45ff85e7674ca185ec8eb6cdeab0e617ed9d8018caed0b64380eb2a67a5e"
+      Q4_K_S:
+        file: Qwen3.8-27B-UD-Q4_K_S.gguf
+        bytes: 15358213024
+        sha256: "75bc9c8adba2842e72f0ab5201aaa07133c5010b566305c09187fcbdcd364017"
+      Q4_K_M:
+        file: Qwen3.8-27B-UD-Q4_K_M.gguf
+        bytes: 16464440224
+        sha256: "322e194ff79741c7baa497c240f677f54b201b0efab44ca8e50f122b39123482"
+      Q4_K_XL:
+        file: Qwen3.8-27B-UD-Q4_K_XL.gguf
+        bytes: 17559178144
+        sha256: "3f227079003add2511437e5b1e94812e363385225bf6a9b47b0054a72bc8b01e"
+      Q5_K_S:
+        file: Qwen3.8-27B-UD-Q5_K_S.gguf
+        bytes: 18665753504
+        sha256: "d8d62ffcf84d42658dd6ccf9782b4d0404700af78b26d750507510c7597b5bfe"
 
-# quant -> { file, bytes, sha256 }
-llama_server_quants:
-  Q3_K_XL:
-    file: Qwen3.8-27B-UD-Q3_K_XL.gguf
-    bytes: 13146393504
-    sha256: "8c2a45ff85e7674ca185ec8eb6cdeab0e617ed9d8018caed0b64380eb2a67a5e"
-  Q4_K_S:
-    file: Qwen3.8-27B-UD-Q4_K_S.gguf
-    bytes: 15358213024
-    sha256: "75bc9c8adba2842e72f0ab5201aaa07133c5010b566305c09187fcbdcd364017"
-  Q4_K_M:
-    file: Qwen3.8-27B-UD-Q4_K_M.gguf
-    bytes: 16464440224
-    sha256: "322e194ff79741c7baa497c240f677f54b201b0efab44ca8e50f122b39123482"
-  Q4_K_XL:
-    file: Qwen3.8-27B-UD-Q4_K_XL.gguf
-    bytes: 17559178144
-    sha256: "3f227079003add2511437e5b1e94812e363385225bf6a9b47b0054a72bc8b01e"
-  Q5_K_S:
-    file: Qwen3.8-27B-UD-Q5_K_S.gguf
-    bytes: 18665753504
-    sha256: "d8d62ffcf84d42658dd6ccf9782b4d0404700af78b26d750507510c7597b5bfe"
+  qwen4-35b-a3b:
+    # Qwen4-35B-A3B: 35B total / ~3B active MoE (qwen4_moe), multimodal.
+    # GGUFs are split into 2 shards; llama-server is pointed at the first.
+    # "FP4" in GGUF terms maps to ~4-bit quants (IQ4_XS / Q4_K_M). On this
+    # host (RX 7900 XT 20 GiB VRAM, 32 GiB RAM): IQ4_XS/Q4_K_M (~32-35 GiB)
+    # will NOT fit fully on GPU; use partial offload (llama_server_n_gpu_layers)
+    # and/or a smaller context, or pick Q2_K_XL/Q3_K_XL for full GPU fit.
+    hf_repo: "unsloth/Qwen4-35B-A3B-GGUF"
+    hf_revision: "3260a77d6f04ad2a5b227b1915b6a1d148140fad"
+    profile_label: "Qwen4-35B-A3B UD"
+    alias: qwen4-35b-a3b
+    mmproj:
+      file: mmproj-BF16.gguf
+      bytes: 902822144
+      sha256: "db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e"
+    quants:
+      Q2_K_XL:
+        files:
+          - file: UD-Q2_K_XL/Qwen4-35B-A3B-UD-Q2_K_XL-00001-of-00002.gguf
+            bytes: 16161538144
+            sha256: "f24fad17c2c44302e95b501338790ab60b71da283e91460c4222a420cf01d406"
+          - file: UD-Q2_K_XL/Qwen4-35B-A3B-UD-Q2_K_XL-00002-of-00002.gguf
+            bytes: 11520258240
+            sha256: "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+      Q3_K_XL:
+        files:
+          - file: UD-Q3_K_XL/Qwen4-35B-A3B-UD-Q3_K_XL-00001-of-00002.gguf
+            bytes: 19360743520
+            sha256: "8f74f0d5a9dda914c5dc2046249002d529cdbb84155559514921779d68b61810"
+          - file: UD-Q3_K_XL/Qwen4-35B-A3B-UD-Q3_K_XL-00002-of-00002.gguf
+            bytes: 11520258240
+            sha256: "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+      IQ4_XS:
+        files:
+          - file: UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf
+            bytes: 20516282464
+            sha256: "9ac1d6d207656af457571f7acd06896f0af1a71c40cd14ea1c99d2c1d2bd1832"
+          - file: UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf
+            bytes: 11520258240
+            sha256: "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+      Q4_K_S:
+        files:
+          - file: UD-Q4_K_S/Qwen4-35B-A3B-UD-Q4_K_S-00001-of-00002.gguf
+            bytes: 22655508576
+            sha256: "abc32169ddeeec56f2a246a9372d2456ffe03073b5ef0fd901a9f38fe77f3080"
+          - file: UD-Q4_K_S/Qwen4-35B-A3B-UD-Q4_K_S-00002-of-00002.gguf
+            bytes: 11520258240
+            sha256: "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+      Q4_K_M:
+        files:
+          - file: UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf
+            bytes: 23664328800
+            sha256: "d37d19099ff3c2eebc58c0bea9e0919fb4a1a4697d61e6081660762489b5f433"
+          - file: UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf
+            bytes: 11520258240
+            sha256: "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+      Q4_K_XL:
+        files:
+          - file: UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf
+            bytes: 24719106144
+            sha256: "df7f699db92f4950ec820c89925eb40d912ea6a4c3f0388610b37ffe8a9421e6"
+          - file: UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf
+            bytes: 11520258240
+            sha256: "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
 
-# Vision projector (mmproj). Downloaded when llama_server_vision is true.
-llama_server_mmproj:
-  file: mmproj-BF16.gguf
-  bytes: 931146432
-  sha256: "83ee4f4f205fa514161778c41df1ea14144faa0f713510893b63c2395f5c2d53"
+# Active model values. Defaults resolve from the selected preset; override
+# any of these to point at a custom repo/quant without defining a preset.
+llama_server_hf_repo: "{{ llama_server_presets[llama_server_preset].hf_repo }}"
+llama_server_hf_revision: "{{ llama_server_presets[llama_server_preset].hf_revision }}"
+llama_server_profile_label: "{{ llama_server_presets[llama_server_preset].profile_label }}"
+llama_server_alias: "{{ llama_server_presets[llama_server_preset].alias }}"
+llama_server_mmproj: "{{ llama_server_presets[llama_server_preset].mmproj }}"
+llama_server_quants: "{{ llama_server_presets[llama_server_preset].quants }}"
 
 # ---------------------------------------------------------------------------
 # Runtime tuning (written to /etc/default/llama-server)
@@ -68,12 +152,23 @@ llama_server_mtp: true           # draft-mtp speculative decoding
 llama_server_spec_n_max: 3
 llama_server_ctx_size: 100000 
 llama_server_n_gpu_layers: 99
+llama_server_n_cpu_moe: 0
+# q4_0 is the safe choice: q8_0 KV is broken on llama.cpp b12977 + ROCm +
+# qwen4exp (failed service start at ctx 98304; NaN/garbage decode at 131072).
 llama_server_kv_type: q4_0
 llama_server_n_parallel: 1
 llama_server_batch_size: 2048
 llama_server_ubatch_size: 512
-llama_server_threads: 8
-llama_server_alias: qwen3.8-27b
+# Host CPU is a 4-core i5-2500 (no HT); matching thread count avoids
+# oversubscription of the CPU-resident MoE expert matvecs.
+llama_server_threads: 4
+# Force tensor placement, e.g. "per_layer_token_embd=CPU" keeps the large
+# n-gram/engram embedding table (shard 2) in system RAM via mmap.
+llama_server_override_tensor: ""
+# Log verbosity (-lv): 0 generic, 1 error, 2 warning, 3 info (default),
+# 4 trace, 5 debug. Empty = do not render (package default applies).
+# Level 5 produces a very verbose journal — enable only while diagnosing.
+llama_server_log_verbosity: ""
 llama_server_listen_host: 127.0.0.1
 llama_server_listen_port: 8080
 llama_server_endpoint_metrics: true
