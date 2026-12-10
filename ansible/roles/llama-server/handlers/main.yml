@@ -10,7 +10,18 @@
     name: llama-server
     state: restarted
 
+- name: Restart llama-guard
+  ansible.builtin.systemd:
+    name: llama-guard
+    state: restarted
+
 - name: Reload nginx
   ansible.builtin.service:
     name: nginx
     state: reloaded
+
+# New/changed dynamic modules (load_module) need a full restart, not a reload.
+- name: Restart nginx
+  ansible.builtin.service:
+    name: nginx
+    state: restarted

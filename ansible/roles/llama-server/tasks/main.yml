@@ -172,6 +172,52 @@
   changed_when: false
 
 # ---------------------------------------------------------------------------
+# llama-guard restart daemon (SSE degeneracy watchdog)
+# ---------------------------------------------------------------------------
+#
+# Listens on a root-only unix socket and restarts llama-server when the
+# nginx lua SSE guard observes a degenerate generation (see the vhost
+# template and llama-guard.py). Rate-limited by llama_server_guard_cooldown.
+
+- name: Ensure llama-guard directory exists
+  ansible.builtin.file:
+    path: "{{ llama_server_guard_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: llama_server_sse_guard_enable | bool
+
+- name: Deploy llama-guard daemon script
+  ansible.builtin.copy:
+    src: llama-guard.py
+    dest: "{{ llama_server_guard_script }}"
+    owner: root
+    group: root
+    mode: "0755"
+  when: llama_server_sse_guard_enable | bool
+  notify: Restart llama-guard
+
+- name: Deploy llama-guard systemd unit
+  ansible.builtin.template:
+    src: llama-guard.service.j2
+    dest: /etc/systemd/system/llama-guard.service
+    owner: root
+    group: root
+    mode: "0644"
+  when: llama_server_sse_guard_enable | bool
+  notify:
+    - Reload systemd
+    - Restart llama-guard
+
+- name: Enable and start llama-guard
+  ansible.builtin.systemd:
+    name: llama-guard
+    enabled: true
+    state: started
+  when: llama_server_sse_guard_enable | bool
+
+# ---------------------------------------------------------------------------
 # Nginx TLS reverse proxy
 # ---------------------------------------------------------------------------
 
@@ -182,6 +228,38 @@
     update_cache: true
     install_recommends: false
   when: llama_server_nginx_enable | bool
+
+# The SSE guard's lua hooks in the vhost below need lua-nginx-module; NDK is
+# a load-time dependency and must be loaded first (10- < 50- ordering in
+# modules-enabled).
+- name: Ensure nginx lua module packages are installed
+  ansible.builtin.apt:
+    name:
+      - libnginx-mod-http-ndk
+      - libnginx-mod-http-lua
+    state: present
+    update_cache: true
+    install_recommends: false
+  when:
+    - llama_server_nginx_enable | bool
+    - llama_server_sse_guard_enable | bool
+  notify: Restart nginx
+
+- name: Enable nginx lua/ndk module load snippets
+  ansible.builtin.file:
+    src: "/usr/share/nginx/modules-available/{{ item.snippet }}"
+    dest: "/etc/nginx/modules-enabled/{{ item.link }}"
+    state: link
+    force: true
+  loop:
+    - snippet: mod-http-ndk.conf
+      link: 10-mod-http-ndk.conf
+    - snippet: mod-http-lua.conf
+      link: 50-mod-http-lua.conf
+  when:
+    - llama_server_nginx_enable | bool
+    - llama_server_sse_guard_enable | bool
+  notify: Restart nginx
 
 - name: Ensure nginx SSL directory exists
   ansible.builtin.file:

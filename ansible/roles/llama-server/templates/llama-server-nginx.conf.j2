@@ -35,6 +35,146 @@ server {
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "upgrade";
+
+{% if llama_server_sse_guard_enable | bool %}
+        # ------------------------------------------------------------------
+        # SSE degeneracy guard
+        #
+        # llama.cpp occasionally decodes into a long run of '/' characters
+        # (streamed as one delta chunk per '/'). Watch chat-completion
+        # responses; when the generated output accumulates
+        # {{ llama_server_sse_guard_slash_run }} consecutive '/', ask the
+        # llama-guard daemon (unix socket) to restart llama-server. The
+        # daemon rate-limits restarts. Requires libnginx-mod-http-lua.
+        # ------------------------------------------------------------------
+        header_filter_by_lua_block {
+            local uri = ngx.var.uri or ""
+            if uri:find("/completions$", 1) then
+                -- Arm the guard for this request: run = trailing '/' run,
+                -- buf = carry-over for lines split across chunks.
+                ngx.ctx.ls_guard = { run = 0, fired = false, buf = "" }
+            end
+        }
+
+        body_filter_by_lua_block {
+            local g = ngx.ctx.ls_guard
+            if not g or g.fired then
+                return
+            end
+            local chunk = ngx.arg[1]
+            if not chunk or chunk == "" then
+                return
+            end
+
+            local threshold = {{ llama_server_sse_guard_slash_run }}
+            local socket_path = "{{ llama_server_guard_socket }}"
+            local max_buf = 262144
+
+            -- Best effort: never break the in-flight response, even if the
+            -- daemon is down or slow. The unix-socket POST runs in a timer
+            -- callback (cosockets are not allowed inline in body_filter),
+            -- so the stream is never stalled on a connect/send.
+            local function fire(reason)
+                g.fired = true
+                ngx.log(ngx.WARN, "llama-guard: degenerate generation (",
+                        reason, "); requesting llama-server restart")
+                local ok, terr = ngx.timer.at(0, function()
+                    local sock = ngx.socket.tcp()
+                    sock:settimeouts(1000, 1000, 1000)
+                    local connected, cerr = sock:connect("unix:", socket_path)
+                    if not connected then
+                        ngx.log(ngx.ERR,
+                                "llama-guard: could not connect to daemon: ", cerr)
+                        return
+                    end
+                    local req = "POST /restart?src=nginx-sse-guard HTTP/1.0\r\n"
+                        .. "Host: llama-guard\r\nContent-Length: 0\r\n\r\n"
+                    local _, serr = sock:send(req)
+                    sock:close()
+                    if serr then
+                        ngx.log(ngx.ERR,
+                                "llama-guard: failed to notify daemon: ", serr)
+                    end
+                end)
+                if not ok then
+                    ngx.log(ngx.ERR,
+                            "llama-guard: could not schedule restart notify: ", terr)
+                end
+            end
+
+            -- `value` is one delta content slice; track the run of '/'
+            -- characters at the tail of the generated output.
+            local function feed(value)
+                if value == "" then
+                    return
+                end
+                local lead = #(value:match("^/*"))
+                local trail = #(value:match("/*$"))
+                if lead == #value then
+                    -- Whole slice is slashes: merges with the previous run.
+                    g.run = g.run + lead
+                else
+                    -- Any non-slash character breaks the run; only the
+                    -- trailing run survives.
+                    g.run = trail
+                end
+                if g.run >= threshold then
+                    fire("slash_run=" .. g.run)
+                end
+            end
+
+            -- Extract delta content values from one SSE/JSON line. The
+            -- [^"]* pattern truncates at escaped quotes, which is fine for
+            -- a slash-run heuristic.
+            local function scan(line)
+                if line:sub(1, 5) == "data:" then
+                    line = line:sub(6)
+                    if line:sub(1, 1) == " " then
+                        line = line:sub(2)
+                    end
+                end
+                for v in line:gmatch('"reasoning_content":"([^"]*)"') do
+                    feed(v)
+                    if g.fired then
+                        return
+                    end
+                end
+                for v in line:gmatch('"content":"([^"]*)"') do
+                    feed(v)
+                    if g.fired then
+                        return
+                    end
+                end
+            end
+
+            -- SSE lines may straddle chunk boundaries; keep a carry buffer.
+            g.buf = g.buf .. chunk
+            local pos = 1
+            while true do
+                local nl = g.buf:find("\n", pos, true)
+                if not nl then
+                    break
+                end
+                scan(g.buf:sub(pos, nl - 1))
+                pos = nl + 1
+                if g.fired then
+                    break
+                end
+            end
+            g.buf = g.buf:sub(pos)
+            if #g.buf > max_buf then
+                -- Pathological newline-less line: keep only the tail.
+                g.buf = g.buf:sub(-4096)
+            end
+
+            if ngx.arg[2] and not g.fired then
+                -- End of response: flush a trailing partial line (the
+                -- non-streaming JSON body arrives without a newline).
+                scan(g.buf)
+                g.buf = ""
+            end
+        }
+{% endif %}
     }
 
     # Serve the Svelte UI

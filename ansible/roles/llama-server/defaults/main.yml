@@ -229,3 +229,39 @@ llama_server_nginx_ui_root: /usr/share/llama.cpp-svelte-ui
 # Self-signed cert, generated when missing (RSA 4096, 10 years).
 llama_server_nginx_ssl_cert: /etc/nginx/ssl/ai.local.crt
 llama_server_nginx_ssl_key: /etc/nginx/ssl/ai.local.key
+
+# ---------------------------------------------------------------------------
+# SSE degeneracy guard (nginx lua + llama-guard restart daemon)
+# ---------------------------------------------------------------------------
+#
+# llama.cpp can occasionally degenerate into a long run of '/' characters
+# (observed as a stream of delta chunks each carrying reasoning_content: "/").
+# The nginx vhost inspects streamed /v1/chat/completions responses with
+# lua-nginx-module; on N consecutive '/' characters it POSTs to the
+# llama-guard unix-socket daemon, which restarts llama-server (rate-limited
+# by the cooldown below).
+
+# Master switch for the whole feature (daemon + nginx lua hooks).
+llama_server_sse_guard_enable: true
+
+# Number of consecutive '/' characters in the generated output that triggers
+# a restart request.
+llama_server_sse_guard_slash_run: 10
+
+# Unix socket the nginx lua code posts restart requests to. Must live in a
+# directory the daemon can create/chmod (systemd RuntimeDirectory).
+llama_server_guard_socket: /run/llama-guard/guard.sock
+
+# Minimum seconds between two accepted restarts (protects against restart
+# storms when the model is persistently broken).
+llama_server_guard_cooldown: 300
+
+# systemd unit the guard restarts.
+llama_server_guard_service: llama-server
+
+# Group allowed to connect to the guard socket — the nginx worker user.
+llama_server_guard_socket_group: www-data
+
+# Where the guard daemon script and its systemd unit live.
+llama_server_guard_dir: /usr/libexec/llama-guard
+llama_server_guard_script: "{{ llama_server_guard_dir }}/llama-guard.py"

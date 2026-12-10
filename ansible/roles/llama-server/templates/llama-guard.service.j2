@@ -1,0 +1,31 @@
+# Managed by Ansible (roles/llama-server)
+#
+# Restarts llama-server when the nginx SSE guard detects a degenerate
+# generation (long run of '/' characters). See llama-guard.py --help.
+[Unit]
+Description=llama-server restart guard (nginx SSE degeneracy watchdog)
+Documentation=file:{{ llama_server_guard_script }}
+After=llama-server.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 {{ llama_server_guard_script }} \
+    --socket {{ llama_server_guard_socket }} \
+    --cooldown {{ llama_server_guard_cooldown }} \
+    --service {{ llama_server_guard_service }} \
+    --socket-group {{ llama_server_guard_socket_group }}
+Restart=always
+RestartSec=2
+
+# Runs as root: restarting llama-server needs systemctl privileges. The
+# listening socket is root:{{ llama_server_guard_socket_group }} 0660, so only
+# nginx workers (and root) can ask for a restart.
+RuntimeDirectory={{ llama_server_guard_socket | dirname | basename }}
+RuntimeDirectoryMode=0755
+
+ProtectSystem=full
+PrivateTmp=true
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
