@@ -5,20 +5,20 @@
 # this directory).
 playbooks:
   - name: hypervisors
-    playbook: ./hypervisor.yml
-    inventory: ./inventory/hypervisor.yml
+    playbook: ./ansible/hypervisor.yml
+    inventory: ./ansible/inventory/hypervisor.yml
     options:
       user: kakwa
       become: true
   - name: base_infra
-    playbook: ./infra.yml
-    inventory: ./inventory/infra.yml
+    playbook: ./ansible/infra.yml
+    inventory: ./ansible/inventory/infra.yml
     options:
       user: kakwa
       become: true
   - name: ai_inference
-    playbook: ./ai.yml
-    inventory: ./inventory/ai.yml
+    playbook: ./ansible/ai.yml
+    inventory: ./ansible/inventory/ai.yml
     options:
       user: kakwa
       become: true
