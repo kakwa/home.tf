@@ -5,3 +5,7 @@
 # SSH CA private keys live under the untracked ssh_host_keys/ tree; keep them
 # out of version control if that tree is ever committed (public keys are fine).
 ssh_cas/
+known_hosts
+tmp_ssh_cert
+tmp_ssh_cert-cert.pub
+tmp_ssh_cert.pub
