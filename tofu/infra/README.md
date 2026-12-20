@@ -37,6 +37,6 @@ rm -f ./tmp_ssh_cert
 ssh-keygen -N '' -f ./tmp_ssh_cert -C "user-tmp-cert"
 ssh-keygen -s ./ssh_cas/ssh_user_ca -I alice -n debian -V +60m ./tmp_ssh_cert
 
-printf '@cert-authority %s %s\n' "$VM_IP" "$(cat ./ssh_cas/ssh_user_ca.pub)" > known_hosts\n
-ssh -o UserKnownHostsFile=./known_hosts \\n    -i ./tmp_ssh_cert \\n    ${LOGIN_USER}@${VM_IP}
+printf '@cert-authority %s %s\n' "$VM_IP" "$(cat ./ssh_cas/ssh_user_ca.pub)" > known_hosts
+ssh -o UserKnownHostsFile=./known_hosts  -i ./tmp_ssh_cert  ${LOGIN_USER}@${VM_IP}
 ```
