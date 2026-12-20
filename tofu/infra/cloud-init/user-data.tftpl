@@ -1,0 +1,81 @@
+#cloud-config
+hostname: ${hostname}
+fqdn: ${fqdn}
+manage_etc_hosts: true
+
+users:
+  - name: ${admin_user}
+    groups: [sudo]
+    shell: /bin/bash
+    sudo: ["ALL=(ALL) NOPASSWD:ALL"]
+%{ if length(ssh_authorized_keys) > 0 }
+    ssh_authorized_keys:
+%{ for key in ssh_authorized_keys ~}
+      - ${key}
+%{ endfor }
+%{ endif }
+
+package_update: true
+packages:
+  - qemu-guest-agent
+  - openssh-server
+
+# Let sshd/cloud-init generate the default host key(s); do not force a key type.
+ssh_deletekeys: false
+
+write_files:
+  - path: /etc/ssh/ssh_ca.pub
+    owner: root:root
+    permissions: "0644"
+    content: |
+      ${host_ca_public_key}
+
+  - path: ${guest_user_ca_path}
+    owner: root:root
+    permissions: "0644"
+    content: |
+      ${user_ca_public_key}
+
+  - path: /etc/ssh/principals/${admin_user}
+    owner: root:root
+    permissions: "0644"
+    content: |
+%{ for principal in user_certificate_principals ~}
+      ${principal}
+%{ endfor ~}
+
+  - path: /etc/ssh/sshd_config.d/99-host-certificate.conf
+    owner: root:root
+    permissions: "0644"
+    content: |
+      # Host key + certificate installed by the OpenTofu provisioning workflow.
+      HostKey ${guest_host_key_path_no_pub}
+      HostCertificate ${guest_host_cert_path}
+
+      # Trust user certificates signed by the SSH user CA.
+      TrustedUserCAKeys ${guest_user_ca_path}
+      AuthorizedPrincipalsFile /etc/ssh/principals/%u
+
+      # Harden a bit (adjust to your baseline).
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      PubkeyAuthentication yes
+
+  # The waiter is a static POSIX script kept in scripts/; its content is
+  # injected verbatim below and it is invoked with arguments from runcmd.
+  - path: /usr/local/sbin/wait-for-ssh-host-cert.sh
+    owner: root:root
+    permissions: "0755"
+    content: |
+%{ for line in split("\n", trimsuffix(wait_script_content, "\n")) ~}
+      ${line}
+%{ endfor ~}
+
+runcmd:
+  - [sh, -c, "set -eu; systemctl enable --now qemu-guest-agent || true"]
+  - [sh, -c, "set -eu; mkdir -p /var/lib/ssh-host-cert /etc/ssh/principals; systemctl disable --now ssh || systemctl disable --now sshd || true"]
+  - [sh, -c, "set -eu; ssh-keygen -A; test -s '${guest_host_key_path}'"]
+  - [sh, -c, "set -eu; chmod 0644 '${guest_host_key_path}'; chmod 0600 '${guest_host_key_path_no_pub}' || true"]
+  # Run the waiter in the background so cloud-init can finish; sshd comes up
+  # only after the signed host certificate has been published by OpenTofu.
+  - [sh, -c, "nohup /usr/local/sbin/wait-for-ssh-host-cert.sh '${guest_host_cert_path}' '${guest_host_key_path}' /var/lib/ssh-host-cert/ready >/var/log/ssh-host-cert-wait.log 2>&1 &"]

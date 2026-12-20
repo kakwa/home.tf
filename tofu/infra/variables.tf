@@ -11,7 +11,6 @@ variable "pve_infra_token_file" {
   default     = "../../ansible/pve_pools/infra.token"
 }
 
-# Placement
 variable "pve_node" {
   description = "PVE node to place the VMs on"
   type        = string
@@ -34,7 +33,7 @@ variable "debian_image_url" {
 variable "debian_image_filename" {
   description = "Debian cloud image filename as stored on the PVE node"
   type        = string
-  default     = "debian-13-generic-amd64.qcow2"
+  default     = "infra_debian-13-generic-amd64.qcow2"
 }
 
 variable "image_datastore" {
@@ -65,7 +64,7 @@ variable "registry_disk_size_gb" {
 variable "devbox_ram_mb" {
   description = "VM dedicated RAM in MB for the devbox VM"
   type        = number
-  default     = 32768
+  default     = 8192
 }
 
 variable "devbox_cores" {
@@ -128,7 +127,7 @@ variable "vm_authorized_keys" {
   description = "SSH public keys for the admin user"
   type        = list(string)
   default = [
-    "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBIefJ3PQVyfXunlkWc6Ukdw8EZNw8sLX1Pda0p+PckY/maze5K298CiSuE+5LR/9RM5lwx8N8NqnuKTUUSHsfs58jI03RNAuFHaT4Sc6PKS7SfG9t3ZDkCVSdn5Csopwgg== kakwa@tsingtao"
+    "ecdsa-sha2-nistp384 AAAA"
   ]
 }
 
@@ -193,13 +192,7 @@ variable "ldap_vms" {
   ]
 }
 
-# RFC 2136 DNS updates to the DNS VMs' BIND (TSIG). The zone records are
-# pushed to the single server dns_update_server only when it (and the TSIG
-# key) is configured; otherwise DNS record configuration is skipped entirely.
-# The hashicorp/dns provider accepts at most one update server, so the
-# secondary node gets the zone via BIND zone transfer (xfr). Once the
-# keepalived VIP is in service, point this at var.dns_vip instead.
-# See dns.auto.tfvars.json (gitignored) for the local value.
+# RFC 2136 DNS updates to the DNS VMs' BIND (TSIG).
 variable "dns_update_server" {
   description = "DNS server for RFC 2136 updates (the primary DNS VM; switch to the DNS VIP once keepalived is up)"
   type        = string
@@ -285,4 +278,89 @@ variable "devbox_vm" {
     ip    = "192.168.1.37"
     dns   = ["192.168.1.25"]
   }
+}
+
+# SSH host/user certificate workflow (see ssh_cert.tf)
+variable "ssh_host_ca_private_key_path" {
+  description = "Path to the SSH host CA private key used to sign guest host keys; it stays on the workstation and is never uploaded"
+  type        = string
+  default     = "ssh_cas/ssh_host_ca"
+}
+
+variable "ssh_host_ca_public_key_file" {
+  description = "Path to the SSH host CA public key (rendered into each guest's user-data for reference)"
+  type        = string
+  default     = "ssh_cas/ssh_host_ca.pub"
+}
+
+variable "ssh_user_ca_public_key_file" {
+  description = "Path to the SSH user CA public key (guests trust user certificates signed by this CA)"
+  type        = string
+  default     = "ssh_cas/ssh_user_ca.pub"
+}
+
+variable "ssh_user_certificate_principals" {
+  description = "Principals allowed for SSH user-certificate authentication; defaults to [var.vm_admin_user]"
+  type        = list(string)
+  default     = []
+}
+
+variable "guest_host_key_path" {
+  description = "Guest path of the SSH host public key that is fetched and signed"
+  type        = string
+  default     = "/etc/ssh/ssh_host_ed25519_key.pub"
+}
+
+variable "guest_host_cert_path" {
+  description = "Guest path where the signed SSH host certificate is installed (sshd picks up <hostkey>-cert.pub automatically)"
+  type        = string
+  default     = "/etc/ssh/ssh_host_ed25519_key-cert.pub"
+}
+
+variable "guest_user_ca_path" {
+  description = "Guest path where the SSH user CA public key is installed (TrustedUserCAKeys)"
+  type        = string
+  default     = "/etc/ssh/ssh_user_ca.pub"
+}
+
+variable "host_certificate_validity" {
+  description = "ssh-keygen validity interval for the signed host certificates (e.g. -1h:+52w); changing it re-signs and re-publishes every certificate"
+  type        = string
+  default     = "-1h:+7d"
+}
+
+variable "guest_agent_ready_max_retries" {
+  description = "Number of retries when waiting for the QEMU guest agent to become ready"
+  type        = number
+  default     = 60
+}
+
+variable "guest_agent_ready_retry_interval_seconds" {
+  description = "Seconds to wait between guest-agent readiness retries"
+  type        = number
+  default     = 5
+}
+
+variable "guest_agent_file_read_max_retries" {
+  description = "Number of retries when reading files from the guest via the QEMU guest agent"
+  type        = number
+  default     = 60
+}
+
+variable "guest_agent_file_read_retry_interval_seconds" {
+  description = "Seconds to wait between guest-agent file-read retries"
+  type        = number
+  default     = 5
+}
+
+variable "guest_agent_file_write_max_retries" {
+  description = "Number of retries when writing files to the guest via the QEMU guest agent"
+  type        = number
+  default     = 20
+}
+
+variable "guest_agent_file_write_retry_interval_seconds" {
+  description = "Seconds to wait between guest-agent file-write retries"
+  type        = number
+  default     = 3
 }

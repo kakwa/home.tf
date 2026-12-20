@@ -1,0 +1,7 @@
+# Generated SSH certificate artifacts (fetched guest host keys, signed
+# certificates, ssh-keygen -L metadata), one directory per VM (ssh_cert.tf).
+.generated/
+
+# SSH CA private keys live under the untracked ssh_host_keys/ tree; keep them
+# out of version control if that tree is ever committed (public keys are fine).
+ssh_cas/

@@ -1,6 +1,6 @@
 # Debian cloud image, downloaded on the PVE node to `local` (dir storage).
 # All VMs import their boot disk from this file into `local-lvm`.
-resource "proxmox_virtual_environment_download_file" "debian" {
+resource "proxmox_download_file" "debian" {
   node_name    = var.pve_node
   datastore_id = var.image_datastore
   content_type = "import"
@@ -10,6 +10,10 @@ resource "proxmox_virtual_environment_download_file" "debian" {
 
 # DNS VMs (dns1, dns2). var.dns_vip is reserved for a keepalived VIP
 # floating between them; the VMs themselves use their own static IPs.
+#
+# Cloud-init is applied through proxmox_cloudinit_bootstrap (ssh_cert.tf) with
+# a temporary NoCloud seed ISO, so these VMs carry no `initialization` block;
+# hostname, user, network and DNS settings all live in the rendered user-data.
 resource "proxmox_virtual_environment_vm" "dns" {
   for_each  = { for v in var.dns_vms : v.name => v }
   name      = each.value.name
@@ -18,8 +22,14 @@ resource "proxmox_virtual_environment_vm" "dns" {
   pool_id   = var.pve_pool
   machine   = "q35"
   tags      = var.vm_tags
-  started   = true
-  on_boot   = true
+
+  # Created stopped; proxmox_cloudinit_bootstrap attaches the seed ISO and
+  # starts the VM. Ignore later drift so it is not stopped again on re-apply.
+  started = false
+
+  # The bootstrap leaves the VM running; force-stop it on destroy.
+  stop_on_destroy = true
+  on_boot         = true
 
   cpu {
     type  = "host"
@@ -34,7 +44,7 @@ resource "proxmox_virtual_environment_vm" "dns" {
     datastore_id = var.vm_datastore
     interface    = "scsi0"
     size         = var.vm_disk_size_gb
-    import_from  = proxmox_virtual_environment_download_file.debian.id
+    import_from  = proxmox_download_file.debian.id
   }
 
   network_device {
@@ -47,23 +57,25 @@ resource "proxmox_virtual_environment_vm" "dns" {
     device = "socket"
   }
 
-  initialization {
-    dns {
-      # Explicit servers: otherwise PVE inherits the host's resolv.conf.
-      servers = var.dns_upstream_servers
-    }
+  # Empty CD-ROM the bootstrap attaches its temporary NoCloud seed ISO to.
+  cdrom {
+    interface = "ide0"
+    file_id   = "none"
+  }
 
-    ip_config {
-      ipv4 {
-        address = "${each.value.ip}/${var.vm_subnet_mask}"
-        gateway = var.vm_gateway
-      }
-    }
+  # qemu-guest-agent: installed by the user-data; required for the bootstrap
+  # and for the certificate provisioning (file-read/file-write) below.
+  agent {
+    enabled = true
 
-    user_account {
-      username = var.vm_admin_user
-      keys     = var.vm_authorized_keys
+    # Do not block on agent networking; cloud-init is still configuring the guest.
+    wait_for_ip {
+      disabled = true
     }
+  }
+
+  lifecycle {
+    ignore_changes = [started]
   }
 }
 
@@ -76,8 +88,12 @@ resource "proxmox_virtual_environment_vm" "ldap" {
   pool_id   = var.pve_pool
   machine   = "q35"
   tags      = var.vm_tags
-  started   = true
-  on_boot   = true
+
+  # Created stopped; proxmox_cloudinit_bootstrap (ssh_cert.tf) starts it.
+  started = false
+
+  stop_on_destroy = true
+  on_boot         = true
 
   cpu {
     type  = "host"
@@ -92,7 +108,7 @@ resource "proxmox_virtual_environment_vm" "ldap" {
     datastore_id = var.vm_datastore
     interface    = "scsi0"
     size         = var.vm_disk_size_gb
-    import_from  = proxmox_virtual_environment_download_file.debian.id
+    import_from  = proxmox_download_file.debian.id
   }
 
   network_device {
@@ -103,23 +119,21 @@ resource "proxmox_virtual_environment_vm" "ldap" {
     device = "socket"
   }
 
-  initialization {
-    dns {
-      # Point at the DNS VIP.
-      servers = each.value.dns
-    }
+  cdrom {
+    interface = "ide0"
+    file_id   = "none"
+  }
 
-    ip_config {
-      ipv4 {
-        address = "${each.value.ip}/${var.vm_subnet_mask}"
-        gateway = var.vm_gateway
-      }
-    }
+  agent {
+    enabled = true
 
-    user_account {
-      username = var.vm_admin_user
-      keys     = var.vm_authorized_keys
+    wait_for_ip {
+      disabled = true
     }
+  }
+
+  lifecycle {
+    ignore_changes = [started]
   }
 }
 
@@ -131,8 +145,12 @@ resource "proxmox_virtual_environment_vm" "ansible_master" {
   pool_id   = var.pve_pool
   machine   = "q35"
   tags      = var.vm_tags
-  started   = true
-  on_boot   = true
+
+  # Created stopped; proxmox_cloudinit_bootstrap (ssh_cert.tf) starts it.
+  started = false
+
+  stop_on_destroy = true
+  on_boot         = true
 
   cpu {
     type  = "host"
@@ -147,7 +165,7 @@ resource "proxmox_virtual_environment_vm" "ansible_master" {
     datastore_id = var.vm_datastore
     interface    = "scsi0"
     size         = var.vm_disk_size_gb
-    import_from  = proxmox_virtual_environment_download_file.debian.id
+    import_from  = proxmox_download_file.debian.id
   }
 
   network_device {
@@ -158,23 +176,21 @@ resource "proxmox_virtual_environment_vm" "ansible_master" {
     device = "socket"
   }
 
-  initialization {
-    dns {
-      # Point at the DNS VM.
-      servers = var.ansible_master_vm.dns
-    }
+  cdrom {
+    interface = "ide0"
+    file_id   = "none"
+  }
 
-    ip_config {
-      ipv4 {
-        address = "${var.ansible_master_vm.ip}/${var.vm_subnet_mask}"
-        gateway = var.vm_gateway
-      }
-    }
+  agent {
+    enabled = true
 
-    user_account {
-      username = var.vm_admin_user
-      keys     = var.vm_authorized_keys
+    wait_for_ip {
+      disabled = true
     }
+  }
+
+  lifecycle {
+    ignore_changes = [started]
   }
 }
 
@@ -186,8 +202,12 @@ resource "proxmox_virtual_environment_vm" "registry" {
   pool_id   = var.pve_pool
   machine   = "q35"
   tags      = var.vm_tags
-  started   = true
-  on_boot   = true
+
+  # Created stopped; proxmox_cloudinit_bootstrap (ssh_cert.tf) starts it.
+  started = false
+
+  stop_on_destroy = true
+  on_boot         = true
 
   cpu {
     type  = "host"
@@ -202,7 +222,7 @@ resource "proxmox_virtual_environment_vm" "registry" {
     datastore_id = var.vm_datastore
     interface    = "scsi0"
     size         = var.registry_disk_size_gb
-    import_from  = proxmox_virtual_environment_download_file.debian.id
+    import_from  = proxmox_download_file.debian.id
   }
 
   network_device {
@@ -213,23 +233,21 @@ resource "proxmox_virtual_environment_vm" "registry" {
     device = "socket"
   }
 
-  initialization {
-    dns {
-      # Point at the DNS VM.
-      servers = var.registry_vm.dns
-    }
+  cdrom {
+    interface = "ide0"
+    file_id   = "none"
+  }
 
-    ip_config {
-      ipv4 {
-        address = "${var.registry_vm.ip}/${var.vm_subnet_mask}"
-        gateway = var.vm_gateway
-      }
-    }
+  agent {
+    enabled = true
 
-    user_account {
-      username = var.vm_admin_user
-      keys     = var.vm_authorized_keys
+    wait_for_ip {
+      disabled = true
     }
+  }
+
+  lifecycle {
+    ignore_changes = [started]
   }
 }
 
@@ -241,8 +259,12 @@ resource "proxmox_virtual_environment_vm" "devbox" {
   pool_id   = var.pve_pool
   machine   = "q35"
   tags      = var.vm_tags
-  started   = true
-  on_boot   = true
+
+  # Created stopped; proxmox_cloudinit_bootstrap (ssh_cert.tf) starts it.
+  started = false
+
+  stop_on_destroy = true
+  on_boot         = true
 
   cpu {
     type  = "host"
@@ -257,7 +279,7 @@ resource "proxmox_virtual_environment_vm" "devbox" {
     datastore_id = var.vm_datastore
     interface    = "scsi0"
     size         = var.devbox_disk_size_gb
-    import_from  = proxmox_virtual_environment_download_file.debian.id
+    import_from  = proxmox_download_file.debian.id
   }
 
   network_device {
@@ -268,22 +290,20 @@ resource "proxmox_virtual_environment_vm" "devbox" {
     device = "socket"
   }
 
-  initialization {
-    dns {
-      # Point at the DNS VM.
-      servers = var.devbox_vm.dns
-    }
+  cdrom {
+    interface = "ide0"
+    file_id   = "none"
+  }
 
-    ip_config {
-      ipv4 {
-        address = "${var.devbox_vm.ip}/${var.vm_subnet_mask}"
-        gateway = var.vm_gateway
-      }
-    }
+  agent {
+    enabled = true
 
-    user_account {
-      username = var.vm_admin_user
-      keys     = var.vm_authorized_keys
+    wait_for_ip {
+      disabled = true
     }
+  }
+
+  lifecycle {
+    ignore_changes = [started]
   }
 }

@@ -1,18 +1,22 @@
 # PVE infra VMs (DNS + LDAP).
 #
-# Provider note: bpg/proxmox is pinned to the last legacy SDKv2 release
-# (0.82.x). 0.84.0+ is a rewrite with a different resource schema, so the
-# pin is exact rather than a pessimistic constraint.
+# Provider note: bpg/proxmox is pinned to the plugin-framework release used by
+# the ssh_host_keys/proxmox example (0.126.0), which provides
+# proxmox_cloudinit_bootstrap for the NoCloud seed-ISO bootstrap flow.
 terraform {
   required_version = ">= 1.0"
 
   required_providers {
     proxmox = {
       source  = "bpg/proxmox"
-      version = "= 0.82.0"
+      version = "= 0.126.0"
     }
     local = {
       source = "hashicorp/local"
+    }
+    # null_resource for the SSH host certificate provisioning steps (see ssh_cert.tf)
+    null = {
+      source = "hashicorp/null"
     }
     # RFC 2136 dynamic updates with TSIG (see dns.tf)
     dns = {
