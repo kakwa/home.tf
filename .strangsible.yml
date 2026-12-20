@@ -3,6 +3,12 @@
 
 # The playbooks to run, in order (relative to working_dir, which defaults to
 # this directory).
+options:
+  ssh:
+    certificate: main
+    host_key_policy: ca
+    host_key: main
+
 playbooks:
   - name: hypervisors
     playbook: ./ansible/hypervisor.yml
