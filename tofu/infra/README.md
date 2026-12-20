@@ -30,13 +30,18 @@ tofu apply
 
 ## Manual Connection
 
-```
+```bash
 export VM_IP=192.168.1.16
+export LOGIN_USER=kakwa
 
-rm -f ./tmp_ssh_cert
+# Mint a short-lived user certificate signed by the user CA (principal must match the target user).
+rm -f ./tmp_ssh_cert ./tmp_ssh_cert.pub ./tmp_ssh_cert-cert.pub
 ssh-keygen -N '' -f ./tmp_ssh_cert -C "user-tmp-cert"
-ssh-keygen -s ./ssh_cas/ssh_user_ca -I alice -n debian -V +60m ./tmp_ssh_cert
+ssh-keygen -s ./ssh_cas/ssh_user_ca -I "$LOGIN_USER" -n "$LOGIN_USER" -V +60m ./tmp_ssh_cert
 
-printf '@cert-authority %s %s\n' "$VM_IP" "$(cat ./ssh_cas/ssh_user_ca.pub)" > known_hosts
-ssh -o UserKnownHostsFile=./known_hosts  -i ./tmp_ssh_cert  ${LOGIN_USER}@${VM_IP}
+# Trust the host CA for this VM so the host certificate is accepted without a yes/no prompt.
+printf '@cert-authority %s %s\n' "$VM_IP" "$(cat ./ssh_cas/ssh_host_ca.pub)" > known_hosts
+
+ssh -o UserKnownHostsFile=./known_hosts -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes \
+  -i ./tmp_ssh_cert "${LOGIN_USER}@${VM_IP}"
 ```
