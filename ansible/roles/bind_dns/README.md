@@ -16,7 +16,7 @@ and the `dns`/`ns1` records point at that VIP.
     "dns_update_server": "192.168.1.24",
     "dns_update_port": 53,
     "dns_tsig_key_name": "sec1_key",
-    "dns_tsig_key_secret": "<contents of ansible/dns_tsig_secret.txt>"
+    "dns_tsig_key_secret": "<the dns_tsig_secret secret>"
   }
   ```
 
@@ -54,9 +54,10 @@ and the `dns`/`ns1` records point at that VIP.
 
 - `bind_dns_zone` – zone name (default: `int.kakwalab.ovh`)
 - `bind_dns_tsig_key_name` / `bind_dns_tsig_algorithm` / `bind_dns_tsig_secret` –
-  TSIG key for dynamic updates. The secret is loaded from the gitignored
-  `ansible/dns_tsig_secret.txt` (or `vault_bind_dns_tsig_secret`) by
-  `infra.yml`; the role default is empty.
+  TSIG key for dynamic updates. The secret comes from the strangsible secret
+  store (`dns_tsig_secret`, or `vault_bind_dns_tsig_secret`) via `infra.yml` —
+  secretgen adopts or generates it in step with `dns.auto.tfvars.json`; the
+  role default is empty.
 - `bind_dns_forwarders` – upstream servers for recursion (default: `192.168.1.254`)
 - `bind_dns_allowed_query` / `bind_dns_allowed_recursion` / `bind_dns_allowed_transfer`
   – access lists (default: loopback + RFC 1918 private ranges; transfer is

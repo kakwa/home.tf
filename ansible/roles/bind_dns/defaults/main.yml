@@ -14,9 +14,10 @@ bind_dns_zone_dir: "/var/cache/bind"
 bind_dns_zone_file: "{{ bind_dns_zone }}.db"
 
 # TSIG key for RFC 2136 dynamic updates (terraform hashicorp/dns provider,
-# nsupdate). The secret (base64) is loaded from the gitignored
-# ansible/dns_tsig_secret.txt (or vault_bind_dns_tsig_secret) by infra.yml.
-# Keep in sync with terraform's dns_tsig_key_secret (dns.auto.tfvars.json).
+# nsupdate). The secret (base64) comes from the strangsible secret store
+# (dns_tsig_secret, or vault_bind_dns_tsig_secret) via infra.yml; secretgen
+# adopts or generates it in step with terraform's dns_tsig_key_secret
+# (dns.auto.tfvars.json).
 bind_dns_tsig_key_name: "sec1_key"
 bind_dns_tsig_algorithm: "hmac-sha512"
 bind_dns_tsig_secret: ""

@@ -21,21 +21,11 @@
 # infra VMs are provisioned by cloud-init with `kakwa` (uid 1000), while the
 # role would renumber it to 1001.
 #
-# TSIG secret: set vault_bind_dns_tsig_secret or drop the base64 secret in
-# ansible/dns_tsig_secret.txt (gitignored). Keep it in sync with
-# tofu/infra/dns.auto.tfvars.json (dns_tsig_key_secret).
-#
-# OVH API credentials are the same ones used by utility.yml: set the vault_*
-# variables or drop the three tokens in ansible/ovh_dns_*.txt (gitignored).
-#
-# OpenLDAP secrets live at PLAY level (not in the openldap role's vars) so
-# every role in this play that needs them — openldap AND ssh_ldap (both on the
-# LDAP VM) AND dnscherry (on the DNS VM, for its LDAP bind account) — resolves
-# the same cached value. (Role-level vars are scoped to that role; ssh_ldap
-# otherwise fell back to its "changeme-readonly" default and its LDAPS bind
-# failed with "Invalid credentials".) The lookup() caches into the gitignored
-# .password.txt files next to this playbook, so re-running on either VM reuses
-# the same secret.
+# Secrets come from the strangsible secret store (strangsible_secret lookup,
+# see docs/bootstrap.md); generated passwords are created on first use.
+# dns_tsig_secret is adopted from / synced to tofu/infra/dns.auto.tfvars.json
+# (dns_tsig_key_secret) by secretgen. OpenLDAP secrets live at PLAY level so openldap,
+# ssh_ldap and dnscherry share them (role-level vars are scoped to their role).
 # Bootstrap must run before facts are gathered (Python may not exist yet).
 # The role's marker makes this a no-op on already bootstrapped hosts.
 - name: Bootstrap hosts that are not ready for Ansible yet
@@ -62,9 +52,9 @@
     openldap_domain: "kakwalab.ovh"
     openldap_fqdn: "ldap1.int.{{ openldap_domain }}"
     openldap_base_dn: "dc=kakwalab,dc=ovh"
-    openldap_admin_password: "{{ vault_openldap_admin_password | default(lookup('password', playbook_dir ~ '/openldap_admin.password.txt chars=ascii_letters,digits length=24') | trim, true) }}"
-    openldap_breakglass_password: "{{ vault_openldap_breakglass_password | default(lookup('password', playbook_dir ~ '/openldap_breakglass.password.txt chars=ascii_letters,digits length=24') | trim, true) }}"
-    openldap_ssh_ldap_readonly_password: "{{ vault_openldap_ssh_ldap_readonly_password | default(lookup('password', playbook_dir ~ '/openldap_ssh_ldap_readonly.password.txt chars=ascii_letters,digits length=24') | trim, true) }}"
+    openldap_admin_password: "{{ vault_openldap_admin_password | default(lookup('strangsible_secret', 'openldap_admin_password', create='secretgen:generate'), true) }}"
+    openldap_breakglass_password: "{{ vault_openldap_breakglass_password | default(lookup('strangsible_secret', 'openldap_breakglass_password', create='secretgen:generate'), true) }}"
+    openldap_ssh_ldap_readonly_password: "{{ vault_openldap_ssh_ldap_readonly_password | default(lookup('strangsible_secret', 'openldap_ssh_ldap_readonly_password', create='secretgen:generate'), true) }}"
   roles:
     # Base system roles (all infra VMs)
     - { role: os_config, tags: ["system", "os_config"] }
@@ -79,12 +69,12 @@
       when: "'infra_dns' in group_names"
       tags: ["infra", "dns", "bind_dns"]
       vars:
-        bind_dns_tsig_secret: "{{ vault_bind_dns_tsig_secret | default(lookup('file', playbook_dir ~ '/dns_tsig_secret.txt') | trim, true) }}"
+        bind_dns_tsig_secret: "{{ vault_bind_dns_tsig_secret | default(lookup('strangsible_secret', 'dns_tsig_secret', create='secretgen:generate'), true) }}"
     - role: dnscherry
       when: "'infra_dns' in group_names"
       tags: ["infra", "dns", "dnscherry"]
       vars:
-        bind_dns_tsig_secret: "{{ vault_bind_dns_tsig_secret | default(lookup('file', playbook_dir ~ '/dns_tsig_secret.txt') | trim, true) }}"
+        bind_dns_tsig_secret: "{{ vault_bind_dns_tsig_secret | default(lookup('strangsible_secret', 'dns_tsig_secret', create='secretgen:generate'), true) }}"
         dnscherry_nginx_ssl_letsencrypt: false
 
     # LDAP VM (infra_ldap): OpenLDAP + ldapcherry + SSH-via-LDAP
@@ -110,9 +100,9 @@
           - "int.kakwalab.ovh"
           - "*.int.kakwalab.ovh"
         certbot_letsencrypt_email: "{{ vault_letsencrypt_email | default('hostmaster@kakwalab.ovh') }}"
-        certbot_letsencrypt_ovh_application_key: "{{ vault_docker_registry_ovh_application_key | default(lookup('file', playbook_dir ~ '/ovh_dns_application_key.txt') | trim, true) }}"
-        certbot_letsencrypt_ovh_application_secret: "{{ vault_docker_registry_ovh_application_secret | default(lookup('file', playbook_dir ~ '/ovh_dns_application_secret.txt') | trim, true) }}"
-        certbot_letsencrypt_ovh_consumer_key: "{{ vault_docker_registry_ovh_consumer_key | default(lookup('file', playbook_dir ~ '/ovh_dns_consumer_key.txt') | trim, true) }}"
+        certbot_letsencrypt_ovh_application_key: "{{ vault_docker_registry_ovh_application_key | default(lookup('strangsible_secret', 'ovh_dns_application_key'), true) }}"
+        certbot_letsencrypt_ovh_application_secret: "{{ vault_docker_registry_ovh_application_secret | default(lookup('strangsible_secret', 'ovh_dns_application_secret'), true) }}"
+        certbot_letsencrypt_ovh_consumer_key: "{{ vault_docker_registry_ovh_consumer_key | default(lookup('strangsible_secret', 'ovh_dns_consumer_key'), true) }}"
 
     # Registry VM (infra_registry): cert for registry.int… + docker-registry.
     - role: certbot_letsencrypt
@@ -124,9 +114,9 @@
         certbot_letsencrypt_domains:
           - "registry.int.kakwalab.ovh"
         certbot_letsencrypt_email: "{{ vault_letsencrypt_email | default('hostmaster@kakwalab.ovh') }}"
-        certbot_letsencrypt_ovh_application_key: "{{ vault_docker_registry_ovh_application_key | default(lookup('file', playbook_dir ~ '/ovh_dns_application_key.txt') | trim, true) }}"
-        certbot_letsencrypt_ovh_application_secret: "{{ vault_docker_registry_ovh_application_secret | default(lookup('file', playbook_dir ~ '/ovh_dns_application_secret.txt') | trim, true) }}"
-        certbot_letsencrypt_ovh_consumer_key: "{{ vault_docker_registry_ovh_consumer_key | default(lookup('file', playbook_dir ~ '/ovh_dns_consumer_key.txt') | trim, true) }}"
+        certbot_letsencrypt_ovh_application_key: "{{ vault_docker_registry_ovh_application_key | default(lookup('strangsible_secret', 'ovh_dns_application_key'), true) }}"
+        certbot_letsencrypt_ovh_application_secret: "{{ vault_docker_registry_ovh_application_secret | default(lookup('strangsible_secret', 'ovh_dns_application_secret'), true) }}"
+        certbot_letsencrypt_ovh_consumer_key: "{{ vault_docker_registry_ovh_consumer_key | default(lookup('strangsible_secret', 'ovh_dns_consumer_key'), true) }}"
     - role: docker_registry
       when: "'infra_registry' in group_names"
       tags: ["infra", "registry", "docker_registry"]
@@ -137,5 +127,5 @@
         certbot_letsencrypt_cert_name: "registry.int.kakwalab.ovh"
         docker_registry_nginx_ssl_enable: true
         docker_registry_nginx_ssl_letsencrypt: true
-        docker_registry_auth_password: "{{ vault_docker_registry_password | default(lookup('password', playbook_dir ~ '/docker_registry.password.txt chars=ascii_letters,digits length=24') | trim, true) }}"
-        docker_registry_http_secret: "{{ vault_docker_registry_http_secret | default(lookup('password', playbook_dir ~ '/docker_registry_http_secret.txt chars=ascii_letters,digits length=64') | trim, true) }}"
+        docker_registry_auth_password: "{{ vault_docker_registry_password | default(lookup('strangsible_secret', 'docker_registry_password', create='secretgen:generate'), true) }}"
+        docker_registry_http_secret: "{{ vault_docker_registry_http_secret | default(lookup('strangsible_secret', 'docker_registry_http_secret', create='secretgen:generate'), true) }}"

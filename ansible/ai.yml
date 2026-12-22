@@ -32,7 +32,7 @@
     - role: llama-server
       tags: ["ai", "llama"]
       vars:
-        llama_server_nginx_bearer_key: "{{ lookup('ansible.builtin.file', playbook_dir + '/.llama-bearer-key') | trim }}"
+        llama_server_nginx_bearer_key: "{{ lookup('strangsible_secret', 'llama_bearer_key') }}"
         # Qwen4-35B-A3B (35B total / ~3B active MoE), 4-bit (IQ4_XS) UD quant.
         # The full model (32 GB incl. the 11.5 GB engram table) cannot fit in
         # 20 GiB VRAM: keep all attention/shared weights + MTP on the GPU and

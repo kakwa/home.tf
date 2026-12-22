@@ -41,11 +41,16 @@ Order matters for two reasons:
 - Clone with submodules: `git submodule update --init --recursive`.
 - Have `ansible`, `tofu`, `sshpass` (for first password logins) and the
   `community.general` collection installed.
-- Secrets are gitignored: `ansible/pve_pools/infra.token` is generated in step 2;
-  the TSIG secret must match in `ansible/dns_tsig_secret.txt` and
-  `tofu/infra/dns.auto.tfvars.json`; the `ansible/openldap_*.password.txt` files
-  are generated on first use. OVH tokens are only needed for the certs on
-  `ansible-master` (wildcard) and `registry` (`registry.int.kakwalab.ovh`).
+- Secrets come from the strangsible secret store (`strangsible_secret` lookup
+  plugin, copied to `ansible/plugins/lookup/`): server-side under strangsible,
+  or the gitignored `ansible/strangsible-secrets.yml` (0600) for plain runs —
+  `source ansible/env.sh` exports the project and local-file backend and
+  documents the plugin usage.
+  `ansible/pve_pools/infra.token` is still generated in step 2; the TSIG secret
+  is adopted from `tofu/infra/dns.auto.tfvars.json` (`dns_tsig_key_secret`) or
+  generated and synced there; the other generated passwords are created on
+  first use. OVH tokens are only needed for the certs on `ansible-master`
+  (wildcard) and `registry` (`registry.int.kakwalab.ovh`).
 
 ## Steps
 
