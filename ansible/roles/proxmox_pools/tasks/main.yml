@@ -187,10 +187,11 @@
   # the JSON "value" field; the plugin's store= option upserts it into the
   # secret store. Only successful items are stored (failed ones are reported
   # by the assert below), so a single bad item cannot lose the others'
-  # secrets.
+  # secrets. Skipped items (tokens that already exist) carry no rc, so they
+  # are filtered out with 'defined' before the comparison.
   ansible.builtin.set_fact:
     pve_stored_token_secret: "{{ lookup('strangsible_secret', 'pve_pools_' ~ item.item.user ~ '_token', store=(item.stdout | from_json).value) }}"
-  loop: "{{ pve_tokens_created.results | selectattr('rc', 'equalto', 0) | list }}"
+  loop: "{{ pve_tokens_created.results | selectattr('rc', 'defined') | selectattr('rc', 'equalto', 0) | list }}"
   loop_control:
     label: "{{ item.item.user }}"
 
