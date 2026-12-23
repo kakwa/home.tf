@@ -40,48 +40,50 @@ The role targets the **PVE 9** API, which differs from older releases:
   `--users` and `--roles`; `GET /access/acl` has no filter options, so
   grants are matched client-side.
 * A user's password can only be set **at creation time**; an existing
-  account whose password file was lost cannot be resynchronized via the API
+  account whose password secret was lost cannot be resynchronized via the API
   (the role fails with instructions).
 * On PVE 9, `/etc/pve` may be backed by **pmxcfs** (the `pve-cluster` FUSE
   filesystem), which rejects `chmod` and forces created files to 0640.
 
 ## Credentials
 
-Secrets live in `pve_pools_secrets_dir` (default `{{ playbook_dir }}/pve_pools`,
-i.e. `ansible/pve_pools/`, gitignored) on the **controller**, and are copied
-to `pve_pools_dir` (default `/root/pve-credentials`) on the PVE host:
+Secrets live in the **strangsible secret store** (the `strangsible_secret`
+lookup plugin), keyed by pool user:
 
-| File | Content | Generated | Permissions |
-| --- | --- | --- | --- |
-| `<user>.password` | plain password for `user@realm` (GUI/login) | controller, via `lookup('password', <file>)` (repo convention; stable across runs) | 0600 controller user / 0600 root on host |
-| `<user>.token` | the API token secret for `user@realm!<token>` | by **PVE** at token create (returned exactly once), captured by the role | same |
+| Secret | Content | Generated |
+| --- | --- | --- |
+| `pve_pools_<user>_password` | plain password for `user@realm` (GUI/login) | on first use, via the plugin's `create=` function (`secretgen:generate`) |
+| `pve_pools_<user>_token` | the API token secret for `user@realm!<token>` | by **PVE** at token create (returned exactly once), stored by the role via the plugin's `store=` option |
 
 On PVE 9 the token secret cannot be chosen up front: `pvesh create
 /access/users/<userid>/token/<token>` has no password option and PVE
 generates the secret, returning it once as JSON. The role parses it from
-the create output and writes the controller file immediately after
+the create output and stores it in the secret store immediately after
 creation.
 
-The token **id** is not in the file — it is deterministic:
+The token **id** is not in the store — it is deterministic:
 `<user>@<realm>!<token>` (e.g. `pocs@pve!token`).
 
-Use the controller-side files wherever the credentials are needed. For
-Terraform's `bpg/proxmox` provider:
+Use the secrets wherever the credentials are needed. For Terraform's
+`bpg/proxmox` provider, pass the token secret from the store (e.g. via a
+variable):
 
 ```hcl
 provider "proxmox" {
   pm_api_username = "pocs@pve!token"
-  pm_api_token    = file("${path.module}/../../ansible/pve_pools/pocs.token")
+  pm_api_token    = var.proxmox_token # from the pve_pools_pocs_token secret
 }
 ```
 
-### Lost credential files
+### Lost secrets
 
-* `<user>.password` missing: the password is regenerated **and** applied to
-  the account (the file is resynchronized with the user).
-* `<user>.token` missing: PVE only stores the token hash, so the secret is
-  unrecoverable. The role prints a warning and leaves the token alone; delete
-  the token and re-run to have it recreated:
+* `pve_pools_<user>_password` missing for an existing user: PVE 9 cannot
+  change an existing user's password via the API, so the secret cannot be
+  resynchronized. The role fails with instructions; delete the account and
+  re-run to recreate it with a fresh password and token.
+* `pve_pools_<user>_token` missing: PVE only stores the token hash, so the
+  secret is unrecoverable. The role prints a warning and leaves the token
+  alone; delete the token and re-run to have it recreated:
 
   ```sh
   pvesh delete /access/users/pocs@pve/tokens/pocs@pve!token
@@ -151,8 +153,6 @@ pve_pools:
 | `pve_pools_quota_hook` | `true` | Install the pre-start hook (skipped with a warning if `/etc/pve` is a pmxcfs FUSE mount that cannot hold executable files) |
 | `pve_pools_quota_hook_file` | `/etc/pve/hooks/pre-start` | Path of the pre-start hook |
 | `pve_pools_quota_conf` | `/etc/pve/pool-quotas.conf` | Machine-readable quota config for the hook |
-| `pve_pools_secrets_dir` | `{{ playbook_dir }}/pve_pools` | Controller-side secret files (gitignored) |
-| `pve_pools_dir` | `/root/pve-credentials` | Host-side copy of the secret files |
 
 `name`, `user` and `token` must match `^[a-zA-Z0-9_-]+$` (PVE id rules).
 

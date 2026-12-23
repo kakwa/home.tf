@@ -34,6 +34,14 @@ dedicated ``secretgen`` directory next to the plugin (i.e.
 the import, so modules placed there resolve without ``PYTHONPATH`` setup. The
 module is imported and the attribute called with the secret name. It may
 return a string or a list of strings.
+
+With ``store=<value>`` the plugin upserts instead of reading: the value is
+stored as the secret's current value — created when missing (POST), appended
+to the secret's value history when it exists (PUT, so the API keeps the old
+values) — and the stored value is returned. In file mode the entry is replaced
+with the value. ``store`` is useful for secrets generated elsewhere (e.g. by
+PVE at API-token creation, returned exactly once) that the role must persist
+right away; it takes precedence over ``create``.
 """
 
 from __future__ import annotations
@@ -79,6 +87,19 @@ DOCUMENTATION = """
         type: str
         env:
           - name: STRANGSIBLE_CREATE
+        version_added: ""
+      store:
+        description:
+            - Upsert mode: store I(value) as the secret's current value instead
+              of reading it, and return the stored value.
+            - A missing secret is created (POST); an existing one is updated
+              with a PUT — the API appends the value to the secret's value
+              history, so old values are kept and the stored one becomes
+              current. In file mode the entry is replaced.
+            - Takes precedence over C(create). Useful for secrets generated
+              elsewhere (e.g. by PVE at API-token creation) that must be
+              persisted immediately.
+        type: str
         version_added: ""
       project:
         description:
@@ -191,6 +212,7 @@ class LookupModule(LookupBase):
             or os.environ.get(_ENV_PROJECT)
         )
         create_spec = kwargs.get("create") or os.environ.get("STRANGSIBLE_CREATE")
+        store_value = kwargs.get("store")
 
         base_url = os.environ.get(_ENV_URL, "").strip()
         if base_url:
@@ -211,17 +233,19 @@ class LookupModule(LookupBase):
 
         if mode == "file":
             path = kwargs.get("file") or os.environ.get(_ENV_LOCAL_FILE) or _DEFAULT_LOCAL_FILE
-            return self._run_file(terms, project, path, create_spec)
-        return self._run_http(terms, project, base_url, create_spec)
+            return self._run_file(terms, project, path, create_spec, store_value)
+        return self._run_http(terms, project, base_url, create_spec, store_value)
 
     # -- REST API backend ----------------------------------------------------
 
-    def _run_http(self, terms, project, base_url, create_spec):
-        return [self._http_one(name, project, base_url, create_spec) for name in terms]
+    def _run_http(self, terms, project, base_url, create_spec, store_value=None):
+        return [self._http_one(name, project, base_url, create_spec, store_value) for name in terms]
 
-    def _http_one(self, name, project, base_url, create_spec):
+    def _http_one(self, name, project, base_url, create_spec, store_value=None):
         root = base_url.rstrip("/")
         url = f"{root}/api/v1/projects/{urllib.parse.quote(project)}/secrets/{urllib.parse.quote(name)}"
+        if store_value is not None:
+            return self._http_store(root, project, name, url, store_value)
         try:
             body = self._http_request(url)
         except _NotFound:
@@ -278,6 +302,33 @@ class LookupModule(LookupBase):
         result = self._http_request(url, method="POST", payload={"name": name, "values": values}, accept_conflict=True)
         return result is not None
 
+    def _http_store(self, root, project, name, url, store_value):
+        """Upsert: POST a new secret, or PUT the value when it already exists.
+
+        The API's PUT appends the value to the secret's history and keeps the
+        old values (rotation), so storing never loses what was there before;
+        the stored value is the current one either way.
+        """
+        value = str(store_value)
+        if value == "":
+            raise AnsibleError(f"strangsible_secret: store for {name!r} is empty")
+        try:
+            self._http_request(url)
+        except _NotFound:
+            pass
+        else:
+            self._http_put(url, [value])
+            return value
+        if not self._http_post(root, project, name, [value]):
+            # A concurrent run created the secret first; append ours so the
+            # stored value is still the one that was asked for.
+            self._http_put(url, [value])
+        return value
+
+    def _http_put(self, url, values):
+        """PUT new values; the server appends them to the secret's values."""
+        self._http_request(url, method="PUT", payload={"values": values})
+
     @staticmethod
     def _ssl_context():
         # STRANGSIBLE_INSECURE skips certificate verification for servers with a
@@ -291,7 +342,7 @@ class LookupModule(LookupBase):
 
     # -- YAML file backend ---------------------------------------------------
 
-    def _run_file(self, terms, project, path, create_spec):
+    def _run_file(self, terms, project, path, create_spec, store_value=None):
         if yaml is None:
             raise AnsibleError("strangsible_secret: PyYAML is required for STRANGSIBLE_LOCAL file mode")
         data = self._read_yaml(path)
@@ -299,6 +350,16 @@ class LookupModule(LookupBase):
         changed = False
         create_func = None
         for name in terms:
+            if store_value is not None:
+                # Store mode: the file has no value history, so the entry is
+                # replaced with the stored value.
+                value = str(store_value)
+                if value == "":
+                    raise AnsibleError(f"strangsible_secret: store for {name!r} is empty")
+                data[name] = value
+                changed = True
+                results.append(value)
+                continue
             if name in data:
                 results.append(self._file_value(data[name], name))
                 continue

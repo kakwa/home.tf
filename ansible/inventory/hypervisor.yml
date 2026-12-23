@@ -17,9 +17,8 @@ all:
         kvm:
           ansible_host: 192.168.1.30
           # Proxmox "projects": one pool + user + API token each (proxmox_pools
-          # role). Credentials are generated on the controller in
-          # ansible/pve_pools/ (<user>.password, <user>.token, gitignored) and
-          # copied to /root/pve-credentials on the host.
+          # role). Credentials (pve_pools_<user>_password / _token) live in the
+          # strangsible secret store (see roles/proxmox_pools/README.md).
           pve_pools:
             - name: pocs
               user: pocs
